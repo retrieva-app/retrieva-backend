@@ -269,6 +269,16 @@ export const completenessFindingStatusEnum = pgEnum('completeness_finding_status
   'resolved',
 ]);
 
+// Cross-source reconciliation (RTV-gap-2) — contradiction CASES between heterogeneous sources
+// (contract terms, service/function records, supplier/provider data, evidence). Mirrors the other
+// agent inboxes: a case is opened, then a human acknowledges / resolves / dismisses (false positive).
+export const reconciliationStatusEnum = pgEnum('reconciliation_status', [
+  'open',
+  'acknowledged',
+  'resolved',
+  'dismissed',
+]);
+
 // Continuous CTPP & supply-chain surveillance (RTV-94/95/96) — ingest external signals about tracked
 // providers (status-page incidents to start) → match to a provider node → classify → alert.
 export const surveillanceSourceEnum = pgEnum('surveillance_source', ['statuspage', 'cve', 'breach', 'other']);

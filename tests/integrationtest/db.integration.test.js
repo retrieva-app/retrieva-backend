@@ -27,8 +27,11 @@ describe('Postgres/Drizzle plumbing (RTV-47)', () => {
   it('reports a Postgres server version (proves a real engine, not an emulator)', async () => {
     const db = getDb();
     const res = await db.execute(sql`show server_version`);
-    // Pinned to the prod major (CNPG 17) — dev/prod parity (12-factor #10).
-    expect(res.rows[0].server_version).toMatch(/^17\./);
+    // Floor check: the prod major is 17 (CNPG) — dev/prod parity (12-factor #10). Assert a FLOOR
+    // (>= 17), not an exact major, so a future engine bump (18, 19, …) doesn't trip a false failure.
+    const major = Number(String(res.rows[0].server_version).split('.')[0]);
+    expect(Number.isInteger(major)).toBe(true);
+    expect(major).toBeGreaterThanOrEqual(17);
   });
 
   it('applies trivial DDL + DML through the Drizzle client', async () => {

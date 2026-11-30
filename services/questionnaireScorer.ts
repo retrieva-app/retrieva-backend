@@ -10,9 +10,8 @@
  
 import { createLLM } from '../config/llmProvider.js';
 import { vendorQuestionnaireRepository } from '../repositories/drizzle/VendorQuestionnaireRepository.js';
+import { resolveQuestionnaireScorerPrompt } from '../config/promptManager.js';
 import logger from '../config/logger.js';
-
-const SYSTEM_PROMPT = `You are a DORA (Digital Operational Resilience Act) compliance expert assessing vendor questionnaire responses on behalf of a financial entity. Your role is to score each vendor answer objectively and identify compliance gaps.`;
 
 /**
  * Score a single question answer via LLM.
@@ -68,7 +67,7 @@ Scoring guide:
 
   try {
     const response = await llm.invoke([
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveQuestionnaireScorerPrompt()).text },
       { role: 'user', content: userPrompt },
     ]);
 
@@ -109,7 +108,7 @@ Write a 3-5 sentence executive summary of this vendor's DORA compliance posture.
 
   try {
     const response = await llm.invoke([
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveQuestionnaireScorerPrompt()).text },
       { role: 'user', content: userPrompt },
     ]);
     return (response.content || '').trim();

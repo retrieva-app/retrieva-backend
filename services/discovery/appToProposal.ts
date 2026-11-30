@@ -10,7 +10,8 @@
  */
 import logger from '../../config/logger.js';
 import { normalizeProposal } from '../intake/contractExtractionService.js';
-import { APP_MAPPING_SYSTEM_PROMPT, buildAppUserPrompt } from '../../prompts/discoveryPrompts.js';
+import { buildAppUserPrompt } from '../../prompts/discoveryPrompts.js';
+import { resolveAppMappingPrompt } from '../../config/promptManager.js';
 import type { DiscoveredApp, DiscoverySource } from './types.js';
 
 export interface Provenance {
@@ -31,7 +32,7 @@ async function defaultLlm(app: DiscoveredApp, sessionId?: string): Promise<strin
   const llm = await createLLM({ purpose: 'analysis', temperature: 0, maxTokens: 600, jsonMode: true });
   const res = await llm.invoke(
     [
-      { role: 'system', content: APP_MAPPING_SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveAppMappingPrompt()).text },
       { role: 'user', content: buildAppUserPrompt(app) },
     ],
     { callbacks: getCallbacks({ feature: `${app.source}-discovery`, sessionId }) }

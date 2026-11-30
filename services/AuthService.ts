@@ -14,6 +14,7 @@ import {
 } from '../utils/security/jwt.js';
 import { emailService } from './emailService.js';
 import { authAuditService } from './authAuditService.js';
+import { provisionInviteRoles } from './authz/inviteRoleProvisioning.js';
 import { mfaService } from './mfaService.js';
 import logger from '../config/logger.js';
 
@@ -84,6 +85,16 @@ class AuthService {
           await this.memberRepo.activate(member.id, user.id);
           await this.userRepo.setOrganization(user.id, member.organizationId);
           organizationId = member.organizationId;
+          // Materialise the member's DORA domain role_assignments (base role + any elevated role the
+          // invite carried). WITHOUT this a /register?token=… user joined with NO role_assignment, so
+          // every RBAC gate (can()) returned 403. Same shared helper OrganizationService.acceptInvite uses.
+          await provisionInviteRoles({
+            userId: user.id,
+            orgId: member.organizationId,
+            memberRole: member.role,
+            invitedDomainRole: member.invitedDomainRole,
+            via: 'register-invite',
+          });
         }
       } catch (err) {
         this.logger.warn('Invite token processing failed during registration', {

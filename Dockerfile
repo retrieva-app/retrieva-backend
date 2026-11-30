@@ -2,8 +2,8 @@
 # Backend Dockerfile - Multi-stage build for production
 # =============================================================================
 # Uses node:20-slim (Debian/glibc) instead of node:20-alpine (musl libc).
-# Alpine's musl libc is incompatible with @sentry-internal/node-profiling
-# native bindings, causing the process to hang on startup.
+# node:20-slim (glibc) is kept for broad native-module compatibility
+# (OTel instrumentations + build deps). Sentry was removed 2026-11-28.
 
 # -----------------------------------------------------------------------------
 # Stage 1: Dependencies
@@ -68,7 +68,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD node -e "require('http').get('http://localhost:3007/health',(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 
 # Start the application.
-# tsx is imported first (registers the .ts loader), then instrument.js (Sentry/OTel),
+# tsx is imported first (registers the .ts loader), then otel.js (OpenTelemetry → shared-infra collector),
 # before the app graph is evaluated. index.ts + the Express layer are TypeScript
 # (RTV-23); services/workers/etc. remain .js under allowJs — tsx runs both.
-CMD ["node", "--import", "tsx", "--import", "./instrument.js", "index.ts"]
+CMD ["node", "--import", "tsx", "--import", "./otel.js", "index.ts"]

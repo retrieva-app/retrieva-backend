@@ -15,6 +15,7 @@ import { providerGraphRepository } from '../repositories/drizzle/ProviderGraphRe
 import { assessmentRepository } from '../repositories/drizzle/AssessmentRepository.js';
 import { arrangementRepository } from '../repositories/drizzle/ArrangementRepository.js';
 import { businessFunctionRepository } from '../repositories/drizzle/BusinessFunctionRepository.js';
+import { resolveSubproviderExtractPrompt } from '../config/promptManager.js';
 import logger from '../config/logger.js';
 
 // Concentration is built from the entity-aware arrangement graph (business_functions → arrangements
@@ -418,8 +419,6 @@ export async function setDependencyConfirmed(organizationId: string, id: string,
 
 // ── Sub-provider auto-extraction (P2) ────────────────────────────────────────
 
-const SUBPROVIDER_EXTRACT_PROMPT = `You are extracting the SUBPROCESSOR / sub-provider list from an ICT vendor's documentation (SOC 2, DPA, subprocessor page). List ONLY named third-party companies the vendor itself relies on to deliver its service (e.g. cloud/infra providers, sub-CSPs). Exclude the vendor itself, the customer, generic terms, and product names. Return STRICT JSON: {"subproviders":[{"name":"...","service":"..."}]} — service is a short role (e.g. "cloud infrastructure"), or "" if unknown. If none found, return {"subproviders":[]}.`;
-
 /**
  * Pure parse of the LLM's extraction output into clean, deduped edge candidates.
  * Drops self-references (a vendor listing itself) and empties. Exported for testing.
@@ -511,7 +510,7 @@ async function buildSubproviderSearchContext(search: (q: string) => Promise<any[
 async function invokeSubproviderLLM(llm: any, vendorName: string, context: string, workspaceId: string): Promise<string | null> {
   try {
     const res = await llm.invoke([
-      { role: 'system', content: SUBPROVIDER_EXTRACT_PROMPT },
+      { role: 'system', content: (await resolveSubproviderExtractPrompt()).text },
       { role: 'user', content: `Vendor: ${vendorName}\n\nDocumentation excerpts:\n${context}` },
     ]);
     return typeof res === 'string' ? res : res?.content || '';

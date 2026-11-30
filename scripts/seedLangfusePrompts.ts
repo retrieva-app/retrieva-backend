@@ -16,6 +16,27 @@
  *   node --import tsx scripts/seedLangfusePrompts.ts [--name=retrieva-verdict-judge] [--also-production]
  */
 import { VERDICT_JUDGE_SYSTEM_PROMPT } from '../prompts/assessmentPrompts.js';
+import { RAG_SYSTEM_TEMPLATE, RAG_PROMPT_CONFIG } from '../prompts/ragPrompt.js';
+import { CONTRACT_A30_SYSTEM_PROMPT, DORA_SYSTEM_PROMPT } from '../prompts/gapAnalysisPrompts.js';
+import { VISION_CAPTION_PROMPT } from '../services/visionService.js';
+import { APP_MAPPING_SYSTEM_PROMPT, GENERIC_INGESTION_SYSTEM_PROMPT } from '../prompts/discoveryPrompts.js';
+import { RERANK_SYSTEM_PROMPT } from '../prompts/rerankPrompts.js';
+import { CONTRACT_EXTRACTION_SYSTEM_PROMPT, ADOPTION_REQUEST_SYSTEM_PROMPT } from '../prompts/intakePrompts.js';
+import { SUBPROVIDER_EXTRACT_SYSTEM_PROMPT } from '../prompts/concentrationPrompts.js';
+import { QUESTIONNAIRE_SCORER_SYSTEM_PROMPT } from '../prompts/questionnairePrompts.js';
+import { AMENDMENT_SYSTEM_PROMPT } from '../prompts/amendmentPrompts.js';
+import { SURVEILLANCE_CLASSIFY_SYSTEM_PROMPT } from '../prompts/surveillancePrompts.js';
+import {
+  DDQ_FOLLOWUP_SYSTEM_PROMPT,
+  DDQ_CONTRADICTION_SYSTEM_PROMPT,
+  DDQ_DYNAMIC_SYSTEM_PROMPT,
+} from '../prompts/ddqPrompts.js';
+import {
+  EXIT_BLUEPRINT_SYSTEM_PROMPT,
+  EXIT_PROVIDER_MATCHING_SYSTEM_PROMPT,
+  EXIT_REINTEGRATION_SYSTEM_PROMPT,
+} from '../prompts/exitStrategyPrompts.js';
+import { RAG_LLM_JUDGE_SYSTEM_PROMPT, CROSS_ENCODER_RERANK_SYSTEM_PROMPT } from '../prompts/ragJudgePrompts.js';
 
 const BASE =
   process.env.LANGFUSE_BASEURL || process.env.LANGFUSE_BASE_URL || process.env.LANGFUSE_HOST;
@@ -28,6 +49,34 @@ const SEEDABLE: Record<string, { prompt: string; config?: Record<string, unknown
     prompt: VERDICT_JUDGE_SYSTEM_PROMPT,
     config: { temperature: 0, maxTokens: 1024 },
   },
+  // RAG system prompt — templated ({{context}} / {{responseInstruction}}, Mustache); Langfuse infers the
+  // variables from the text. Config mirrors the Git baseline (prompts/ragPrompt.ts).
+  'retrieva-rag-system': {
+    prompt: RAG_SYSTEM_TEMPLATE,
+    config: RAG_PROMPT_CONFIG,
+  },
+  // Static prompts (no variables, no special model params — model stays env-routed).
+  'retrieva-contract-a30-system': { prompt: CONTRACT_A30_SYSTEM_PROMPT },
+  'retrieva-dora-gap-system': { prompt: DORA_SYSTEM_PROMPT },
+  'retrieva-vision-caption': { prompt: VISION_CAPTION_PROMPT },
+  // RTV-14 extension — remaining in-code system prompts brought under Langfuse. All static.
+  'retrieva-app-mapping-system': { prompt: APP_MAPPING_SYSTEM_PROMPT },
+  'retrieva-rerank-system': { prompt: RERANK_SYSTEM_PROMPT },
+  'retrieva-contract-extraction-system': { prompt: CONTRACT_EXTRACTION_SYSTEM_PROMPT },
+  'retrieva-adoption-request-system': { prompt: ADOPTION_REQUEST_SYSTEM_PROMPT },
+  'retrieva-subprovider-extract-system': { prompt: SUBPROVIDER_EXTRACT_SYSTEM_PROMPT },
+  'retrieva-questionnaire-scorer-system': { prompt: QUESTIONNAIRE_SCORER_SYSTEM_PROMPT },
+  'retrieva-amendment-system': { prompt: AMENDMENT_SYSTEM_PROMPT },
+  'retrieva-surveillance-classify-system': { prompt: SURVEILLANCE_CLASSIFY_SYSTEM_PROMPT },
+  'retrieva-ddq-followup-system': { prompt: DDQ_FOLLOWUP_SYSTEM_PROMPT },
+  'retrieva-ddq-contradiction-system': { prompt: DDQ_CONTRADICTION_SYSTEM_PROMPT },
+  'retrieva-ddq-dynamic-system': { prompt: DDQ_DYNAMIC_SYSTEM_PROMPT },
+  'retrieva-exit-blueprint-system': { prompt: EXIT_BLUEPRINT_SYSTEM_PROMPT },
+  'retrieva-generic-ingestion-system': { prompt: GENERIC_INGESTION_SYSTEM_PROMPT },
+  'retrieva-exit-provider-matching-system': { prompt: EXIT_PROVIDER_MATCHING_SYSTEM_PROMPT },
+  'retrieva-cross-encoder-rerank-system': { prompt: CROSS_ENCODER_RERANK_SYSTEM_PROMPT },
+  'retrieva-exit-reintegration-system': { prompt: EXIT_REINTEGRATION_SYSTEM_PROMPT },
+  'retrieva-rag-llm-judge-system': { prompt: RAG_LLM_JUDGE_SYSTEM_PROMPT },
 };
 
 function parseArgs(argv: string[]) {

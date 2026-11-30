@@ -12,6 +12,7 @@
  */
 import logger from '../../config/logger.js';
 import { CONTRACT_A30_CLAUSES } from '../../prompts/gapAnalysisPrompts.js';
+import { resolveAmendmentPrompt } from '../../config/promptManager.js';
 import type {
   AmendmentDraft,
   AssessmentContext,
@@ -60,12 +61,6 @@ export interface DraftAmendmentsArgs {
   };
 }
 
-const SYSTEM_PROMPT =
-  'You are a DORA Article 30 contract specialist drafting amendment clauses for a financial entity to send its ICT provider. ' +
-  'For EACH obligation given, draft a concise, contractually-worded clause that, if inserted into the contract, would fully satisfy that DORA Art-30 obligation, plus a one-sentence rationale explaining the gap it closes. ' +
-  'Return STRICT JSON: {"drafts":[{"article":"<the article ref verbatim>","draftText":"<the proposed clause text>","rationale":"<=200 chars"}]}. ' +
-  'Draft ONLY the obligations given; keep each clause self-contained and ready for legal review. Do not invent facts about the vendor.';
-
 /** The default generator: one batched LLM call. Fail-safe is handled by the caller (draftAmendments). */
 async function llmGenerate(input: GenerateInput): Promise<Array<{ article: string; draftText: string; rationale: string }>> {
   const { createLLM } = await import('../../config/llmProvider.js');
@@ -84,7 +79,7 @@ async function llmGenerate(input: GenerateInput): Promise<Array<{ article: strin
       .join('\n\n');
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveAmendmentPrompt()).text },
       { role: 'user', content: user },
     ],
     { callbacks: getCallbacks({ feature: 'contract-redliner', sessionId: input.sessionId }) }

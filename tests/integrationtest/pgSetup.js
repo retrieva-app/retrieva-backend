@@ -4,7 +4,7 @@
  * Strategy (see ADR datastore-postgresql + the RTV-47 story AC-4):
  *  - CI provides a real Postgres via a GitHub Actions **service container** →
  *    DATABASE_URL is already set → use it directly (no Docker-in-Docker).
- *  - Locally, spin an ephemeral **testcontainer** (real postgres:16-alpine) so the
+ *  - Locally, spin an ephemeral **testcontainer** (real postgres:17-alpine) so the
  *    engine is identical to prod — required because the cert's defining query is a
  *    `WITH RECURSIVE` traversal (RTV-50) that emulators like pg-mem can't run.
  *
@@ -20,7 +20,7 @@ export const startPg = async () => {
     return process.env.DATABASE_URL;
   }
   const { PostgreSqlContainer } = await import('@testcontainers/postgresql');
-  container = await new PostgreSqlContainer('postgres:16-alpine').start();
+  container = await new PostgreSqlContainer('postgres:17-alpine').start();
   process.env.DATABASE_URL = container.getConnectionUri();
   return process.env.DATABASE_URL;
 };

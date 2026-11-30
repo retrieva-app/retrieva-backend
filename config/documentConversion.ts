@@ -20,11 +20,46 @@ import logger from './logger.js';
 const MARKITDOWN_URL =
   process.env.MARKITDOWN_URL || 'http://markitdown-proxy.ai.svc.cluster.local:8000';
 const DOCLING_URL = process.env.DOCLING_URL || 'http://docling.ai.svc.cluster.local:5001';
+// Indra OCR (shared-infra, CPU-only, in-perimeter — datalab-to). When INDRA_URL is set it REPLACES
+// the in-cluster markitdown/Docling conversion path (both of which only existed in the old `ai` ns).
+// It parses PDF/scans/images → Markdown over one simple endpoint (POST /convert → { markdown }).
+const INDRA_URL = process.env.INDRA_URL || '';
 const USE_DOCLING = String(process.env.INGEST_USE_DOCLING ?? 'true').toLowerCase() !== 'false';
 const CONVERT_TIMEOUT_MS = Number(process.env.INGEST_CONVERT_TIMEOUT_MS || 120000);
 
+export function isIndraEnabled() {
+  return INDRA_URL.length > 0;
+}
+
 export function isDoclingEnabled() {
-  return USE_DOCLING;
+  // The service-conversion path is "on" when either the (legacy) Docling flag is set OR Indra is wired.
+  return USE_DOCLING || isIndraEnabled();
+}
+
+/**
+ * Convert a document (PDF/scan/image) to Markdown via the Indra OCR proxy.
+ * Single endpoint: POST /convert (multipart `file`) → { markdown, pages, chars }.
+ * In-perimeter (no document leaves the host) and the preferred path when INDRA_URL is set.
+ */
+export async function convertViaIndra(buffer: Buffer, fileName: string) {
+  const form = new FormData();
+  form.append('file', new Blob([buffer as unknown as BlobPart]), fileName || 'document');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CONVERT_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${INDRA_URL}/convert`, {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`indra convert HTTP ${res.status}`);
+    const json = await res.json();
+    const md = json?.markdown;
+    return typeof md === 'string' ? md : '';
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -64,6 +99,7 @@ async function postConvert(baseUrl: string, buffer: Buffer, fileName: string, fi
  * are converted with MarkItDown/PyMuPDF (fast, low memory).
  */
 export async function convertToMarkdown(buffer: Buffer, fileName: string) {
+  if (isIndraEnabled()) return convertViaIndra(buffer, fileName);
   return postConvert(MARKITDOWN_URL, buffer, fileName, 'file');
 }
 
@@ -73,6 +109,7 @@ export async function convertToMarkdown(buffer: Buffer, fileName: string) {
  * multipart field name `files`.
  */
 export async function convertViaDocling(buffer: Buffer, fileName: string) {
+  if (isIndraEnabled()) return convertViaIndra(buffer, fileName);
   return postConvert(DOCLING_URL, buffer, fileName, 'files');
 }
 
@@ -152,6 +189,8 @@ export async function convertWithFigures(buffer: Buffer, fileName: string) {
 
 logger.info('Document conversion configured', {
   service: 'document-conversion',
+  indraEnabled: isIndraEnabled(),
+  indraUrl: INDRA_URL || null,
   useDocling: USE_DOCLING,
   markitdownUrl: MARKITDOWN_URL,
   doclingUrl: DOCLING_URL,

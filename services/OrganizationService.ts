@@ -9,6 +9,7 @@ import { emailService } from './emailService.js';
 import { setupOrgBilling } from './stripeService.js';
 import { recordAudit } from './auditLogService.js';
 import { ASSIGNABLE_ROLES } from './authz/roleProvisioningService.js';
+import { provisionInviteRoles } from './authz/inviteRoleProvisioning.js';
 import logger from '../config/logger.js';
 
 // The creator of an org IS its accountable owner → gets the top-authority domain role so they can
@@ -17,14 +18,6 @@ const OWNER_DOMAIN_ROLE = 'entity_admin';
 
 const VALID_ROLES = ['org_admin', 'analyst', 'viewer'];
 const TRIAL_DAYS = 20;
-
-// RTV-59 AC-2 — the base org-member role maps to a domain role on accept (mirrors the RTV-52
-// backfill), so every new member gets a role_assignment without a manual DB write.
-const BASE_DOMAIN_ROLE: Record<string, string> = {
-  org_admin: 'entity_admin',
-  analyst: 'analyst',
-  viewer: 'viewer',
-};
 
 class OrganizationService {
   organizationRepo: any;
@@ -247,28 +240,16 @@ class OrganizationService {
     await this.memberRepo.activate(member.id, userId);
     await this.userRepo.updateById(userId, { organizationId: member.organizationId });
 
-    // RTV-59 AC-2 — provision domain role_assignments on accept (no manual DB write): the base role
-    // mapped from the org-member role, plus any elevated role the invite carried. Idempotent + audited.
-    const orgId = member.organizationId;
-    const rolesToGrant = [BASE_DOMAIN_ROLE[member.role], member.invitedDomainRole].filter(
-      (r): r is string => Boolean(r)
-    );
-    for (const domainRole of [...new Set(rolesToGrant)]) {
-      await this.roleAssignmentRepo.assign({
-        userId,
-        scopeType: 'entity',
-        scopeId: orgId,
-        role: domainRole,
-      });
-      await recordAudit({
-        organizationId: orgId,
-        actor: userId,
-        action: 'role.assign',
-        targetType: 'user',
-        targetId: userId,
-        metadata: { role: domainRole, scopeType: 'entity', via: 'invite-accept' },
-      });
-    }
+    // RTV-59 AC-2 — materialise the member's domain role_assignments (base role + any elevated role
+    // the invite carried). Shared helper: the register-with-invite path uses the exact same logic.
+    const rolesToGrant = await provisionInviteRoles({
+      userId,
+      orgId: member.organizationId,
+      memberRole: member.role,
+      invitedDomainRole: member.invitedDomainRole,
+      via: 'invite-accept',
+      roleAssignmentRepo: this.roleAssignmentRepo,
+    });
 
     this.logger.info('Org invite accepted', {
       service: 'organization',

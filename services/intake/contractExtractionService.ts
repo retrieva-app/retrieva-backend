@@ -6,10 +6,8 @@
  * produce an invalid proposal.
  */
 import logger from '../../config/logger.js';
-import {
-  CONTRACT_EXTRACTION_SYSTEM_PROMPT,
-  buildExtractionUserPrompt,
-} from '../../prompts/intakePrompts.js';
+import { buildExtractionUserPrompt } from '../../prompts/intakePrompts.js';
+import { resolveContractExtractionPrompt } from '../../config/promptManager.js';
 
 const str = (v: unknown) => {
   const s = typeof v === 'string' ? v.trim() : '';
@@ -49,7 +47,7 @@ async function defaultLlm(contractText: string, sessionId?: string) {
   const llm = await createLLM({ purpose: 'analysis', temperature: 0, maxTokens: 1500 });
   const res = await llm.invoke(
     [
-      { role: 'system', content: CONTRACT_EXTRACTION_SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveContractExtractionPrompt()).text },
       { role: 'user', content: buildExtractionUserPrompt(contractText) },
     ],
     { callbacks: getCallbacks({ feature: 'contract-intake', sessionId }) }

@@ -42,7 +42,16 @@ export class ProviderGraphRepository extends BaseDrizzleRepository {
       workspaceId = null,
       name,
       tier = null,
-    }: { kind: string; workspaceId?: string | null; name: string; tier?: string | null }
+      lei = null,
+      country = null,
+    }: {
+      kind: string;
+      workspaceId?: string | null;
+      name: string;
+      tier?: string | null;
+      lei?: string | null;
+      country?: string | null;
+    }
   ) {
     const canonicalName = norm(name);
     const existing = await this.db
@@ -56,12 +65,26 @@ export class ProviderGraphRepository extends BaseDrizzleRepository {
         )
       )
       .limit(1);
-    if (existing[0]) return existing[0];
+    if (existing[0]) return this.backfillIdentity(existing[0], lei, country);
     const [node] = await this.db
       .insert(providerNodes)
-      .values({ organizationId, kind, workspaceId, canonicalName, displayName: name, tier })
+      .values({ organizationId, kind, workspaceId, canonicalName, displayName: name, tier, lei, country })
       .returning();
     return node;
+  }
+
+  /** Backfill a provider node's LEI / country when captured now but missing before (F1/F4). */
+  private async backfillIdentity(existing: any, lei: string | null, country: string | null) {
+    const patch: Record<string, unknown> = {};
+    if (lei && !existing.lei) patch.lei = lei;
+    if (country && !existing.country) patch.country = country;
+    if (!Object.keys(patch).length) return existing;
+    const [upd] = await this.db
+      .update(providerNodes)
+      .set(patch)
+      .where(eq(providerNodes.id, existing.id))
+      .returning();
+    return upd ?? existing;
   }
 
   /** All provider nodes for the org (RTV-38 register B_05). Entity-scoped. */

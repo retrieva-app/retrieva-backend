@@ -11,9 +11,11 @@
  */
 
 import { ChatPromptTemplate } from '@langchain/core/prompts';
- 
+import { SystemMessage } from '@langchain/core/messages';
+
 import { StringOutputParser } from '@langchain/core/output_parsers';
 import { getJudgeLLM } from '../../config/llm.js';
+import { resolveRagLlmJudgePrompt } from '../../config/promptManager.js';
 import logger from '../../config/logger.js';
 
 // Cached judge LLM instance
@@ -45,36 +47,17 @@ async function getJudgeLLMInstance() {
  * @property {string} [section] - Section within document
  */
 
-// Judge evaluation prompt
-const JUDGE_PROMPT = ChatPromptTemplate.fromMessages([
-  [
-    'system',
-    `You are an expert evaluator for a RAG (Retrieval-Augmented Generation) system.
-Your job is to evaluate the quality of an answer given a question and the source documents used.
-
-Evaluate the following criteria:
-1. GROUNDING: Is the answer fully supported by the provided sources? Any claims not in sources = hallucination.
-2. RELEVANCE: Does the answer directly address the user's question?
-3. COMPLETENESS: Does the answer cover the key aspects of the question using available information?
-4. CITATIONS: Are source references ([Source N]) used correctly and accurately?
-
-Be strict about hallucinations - if any claim cannot be traced to the sources, mark hasHallucinations as true.
-
-Respond ONLY with valid JSON in this exact format:
-{{
-  "isGrounded": boolean,
-  "isRelevant": boolean,
-  "isComplete": boolean,
-  "confidence": number between 0 and 1,
-  "hasHallucinations": boolean,
-  "issues": ["list of specific issues found"],
-  "reasoning": "brief explanation of your evaluation",
-  "citedSourceNumbers": [list of source numbers actually referenced in answer]
-}}`,
-  ],
-  [
-    'user',
-    `QUESTION: {question}
+/**
+ * Build the judge ChatPromptTemplate from the (Langfuse-managed) system text. The system text is passed
+ * as a LITERAL SystemMessage (no re-templating) so the JSON braces in it are never misparsed by
+ * LangChain; only the user message is templated ({question}/{sources}/{answer}).
+ */
+function buildJudgePrompt(systemText: string) {
+  return ChatPromptTemplate.fromMessages([
+    new SystemMessage(systemText),
+    [
+      'user',
+      `QUESTION: {question}
 
 SOURCES PROVIDED:
 {sources}
@@ -83,8 +66,9 @@ ANSWER TO EVALUATE:
 {answer}
 
 Evaluate this answer and respond with JSON only.`,
-  ],
-]);
+    ],
+  ]);
+}
 
 /**
  * Format sources for the judge prompt
@@ -183,7 +167,8 @@ export async function evaluateAnswer(
     });
 
     const judgeLlm = await getJudgeLLMInstance();
-    const chain = JUDGE_PROMPT.pipe(judgeLlm).pipe(new StringOutputParser());
+    const judgePrompt = buildJudgePrompt((await resolveRagLlmJudgePrompt()).text);
+    const chain = judgePrompt.pipe(judgeLlm).pipe(new StringOutputParser());
 
     const response = await chain.invoke({
       question,

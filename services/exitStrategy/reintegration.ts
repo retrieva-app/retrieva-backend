@@ -6,6 +6,7 @@
  * exit-difficulty + dependency + data sensitivity. PURE + injectable. A DRAFT estimate for the risk owner.
  */
 import logger from '../../config/logger.js';
+import { resolveExitReintegrationPrompt } from '../../config/promptManager.js';
 import type { ArrangementContext, ReintegrationPayload } from './types.js';
 
 type Level = 'low' | 'medium' | 'high';
@@ -54,12 +55,6 @@ function fallbackReintegration(ctx: ArrangementContext): ReintegrationPayload {
   };
 }
 
-const SYSTEM_PROMPT =
-  'You are a DORA third-party-risk analyst estimating the effort to REINTEGRATE a critical/important ICT service away ' +
-  'from the incumbent provider — bring it in-house, switch provider, or hybrid. Be realistic + proportionate to the ' +
-  'exit-difficulty, dependency, and data sensitivity. Return STRICT JSON: {"approach":"","difficulty":"low|medium|high",' +
-  '"timelineEstimate":"","costDrivers":[],"capabilityGaps":[],"dataMigration":{"complexity":"low|medium|high","notes":""},"recommendation":""}.';
-
 export interface ReintegrationDeps {
   generate?: (ctx: ArrangementContext) => Promise<ReintegrationPayload>;
   sessionId?: string;
@@ -100,7 +95,7 @@ async function llmReintegration(ctx: ArrangementContext, sessionId?: string): Pr
   const llm = await createLLM({ purpose: 'analysis', temperature: 0.2, maxTokens: 1500, jsonMode: true });
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveExitReintegrationPrompt()).text },
       { role: 'user', content: reintegrationUserPrompt(ctx) },
     ],
     { callbacks: getCallbacks({ feature: 'exit-reintegration', sessionId }) }

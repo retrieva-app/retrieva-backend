@@ -15,6 +15,9 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/bmp',
   'image/gif',
   'image/webp',
+  // Plain-text / Markdown evidence (exported clause lists, DPAs, attestations) — parsed as UTF-8.
+  'text/plain',
+  'text/markdown',
 ]);
 
 const ALLOWED_EXTENSIONS = new Set([
@@ -30,6 +33,10 @@ const ALLOWED_EXTENSIONS = new Set([
   '.bmp',
   '.gif',
   '.webp',
+  '.txt',
+  '.text',
+  '.md',
+  '.markdown',
 ]);
 
 const MAX_FILE_SIZE_MB = 25;
@@ -37,13 +44,23 @@ const MAX_FILES_PER_UPLOAD = 5;
 
 const storage = multer.memoryStorage();
 
+// Text extensions whose MIME many clients/browsers mislabel as application/octet-stream (or omit) —
+// for these, trust the extension (don't also require a recognised text MIME). Binary types still
+// require a matching MIME (an octet-stream .pdf stays rejected).
+const TEXT_EXTENSIONS = new Set(['.txt', '.text', '.md', '.markdown']);
+const LENIENT_MIME = new Set(['application/octet-stream', '', 'application/x-markdown']);
+
 function fileFilter(_req: any, file: any, cb: any) {
   const ext = path.extname(file.originalname).toLowerCase();
+  const mime = file.mimetype || '';
+  const extOk = ALLOWED_EXTENSIONS.has(ext);
+  const mimeOk =
+    ALLOWED_MIME_TYPES.has(mime) || (TEXT_EXTENSIONS.has(ext) && LENIENT_MIME.has(mime));
 
-  if (!ALLOWED_EXTENSIONS.has(ext) || !ALLOWED_MIME_TYPES.has(file.mimetype)) {
+  if (!extOk || !mimeOk) {
     return cb(
       new AppError(
-        `Unsupported file type: ${ext}. Allowed: pdf, xlsx, xls, docx, png, jpg, tiff, bmp, gif, webp`,
+        `Unsupported file type: ${ext} (${mime || 'no MIME'}). Allowed: pdf, xlsx, xls, docx, png, jpg, tiff, bmp, gif, webp, txt, md`,
         400
       )
     );

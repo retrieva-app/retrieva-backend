@@ -13,6 +13,7 @@
  */
 import { randomUUID } from 'crypto';
 import logger from '../../config/logger.js';
+import { resolveDdqDynamicPrompt } from '../../config/promptManager.js';
 
 /** The base question shape (questionnaire_templates.questions[] / vendor_questionnaires.questions[]). */
 export interface BaseQuestion {
@@ -133,13 +134,6 @@ export function selectBaseByTier(base: BaseQuestion[], tier: string): BaseQuesti
   return core;
 }
 
-const SYSTEM_PROMPT =
-  'You are a DORA third-party-risk officer designing a vendor due-diligence questionnaire. ' +
-  'Given a vendor criticality tier and service type, propose ADDITIONAL, specific DORA questions beyond the base set — ' +
-  'proportionate to the tier (a critical vendor warrants harder, deeper questions) and tailored to the service type. ' +
-  'Return STRICT JSON: {"questions":[{"text":"<question>","doraArticle":"<e.g. Art.30(2)(b)>","category":"<clause category>","hint":"<=120 chars"}]}. ' +
-  'Do NOT repeat any question already in the provided existing list. Keep each question concrete and answerable by the vendor.';
-
 /** Default generator: ONE batched LLM call. Fail-safe is handled by the caller (buildDynamicQuestionnaire). */
 async function llmGenerate(input: GenerateInput): Promise<GeneratedQuestion[]> {
   const { createLLM } = await import('../../config/llmProvider.js');
@@ -152,7 +146,7 @@ async function llmGenerate(input: GenerateInput): Promise<GeneratedQuestion[]> {
     `\n\nPropose up to 6 additional tier/service-specific DORA questions.`;
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveDdqDynamicPrompt()).text },
       { role: 'user', content: user },
     ],
     { callbacks: getCallbacks({ feature: 'ddq-dynamic-generation', sessionId: input.sessionId }) }

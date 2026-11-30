@@ -111,15 +111,20 @@ export function resetEmbeddingMetrics() {
 function createBaseEmbeddings() {
   if (GATEWAY_PROVIDERS.has(EMBEDDING_PROVIDER)) {
     // OpenAI-compatible embeddings via the LiteLLM gateway (/v1/embeddings).
-    // AZURE_OPENAI_ENDPOINT points at LiteLLM (no /v1 suffix); the OpenAI client
-    // appends /embeddings to the configured baseURL, so we add /v1 here.
+    // Preferred: the embedding-specific EMBEDDING_OPENAI_BASE_URL / _API_KEY so
+    // embeddings can target a different gateway than the chat LLM. Falls back to
+    // AZURE_OPENAI_ENDPOINT / OPENAI_BASE_URL (generic). The endpoint points at
+    // LiteLLM with or without a /v1 suffix; the OpenAI client appends /embeddings
+    // to the configured baseURL, so we normalise it to end in /v1 here.
     const endpoint = (
+      process.env.EMBEDDING_OPENAI_BASE_URL ||
       process.env.AZURE_OPENAI_ENDPOINT ||
       process.env.OPENAI_BASE_URL ||
       OLLAMA_BASE_URL
     ).replace(/\/+$/, '');
     const baseURL = endpoint.endsWith('/v1') ? endpoint : `${endpoint}/v1`;
     const apiKey =
+      process.env.EMBEDDING_OPENAI_API_KEY ||
       process.env.AZURE_OPENAI_API_KEY ||
       process.env.LITELLM_API_KEY ||
       process.env.OPENAI_API_KEY ||

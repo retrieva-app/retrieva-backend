@@ -99,6 +99,12 @@ export {
   ddqContradictionRepository,
 } from './drizzle/DdqContradictionRepository.js';
 
+// Cross-source reconciliation (RTV-gap-2) — the contradiction inbox across contract/service/supplier.
+export {
+  ReconciliationRepository,
+  reconciliationRepository,
+} from './drizzle/ReconciliationRepository.js';
+
 // Dynamic exit strategy (RTV-99/100/101/102) — the exit-artefact inbox + CIF arrangement-context loader.
 export { ExitArtefactRepository, exitArtefactRepository } from './drizzle/ExitArtefactRepository.js';
 

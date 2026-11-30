@@ -9,6 +9,7 @@
  */
 import { randomUUID } from 'crypto';
 import logger from '../../config/logger.js';
+import { resolveDdqFollowupPrompt } from '../../config/promptManager.js';
 
 /** A scored question as it sits in vendor_questionnaires.questions[] after scoring. */
 export interface ScoredQuestion {
@@ -68,14 +69,6 @@ export interface GenerateFollowUpsResult {
 const DEFAULT_THRESHOLD = 60;
 const DEFAULT_MAX = 10;
 
-const SYSTEM_PROMPT =
-  'You are a DORA third-party-risk analyst conducting INTERACTIVE due diligence. A vendor answered a ' +
-  'questionnaire; some answers were weak, vague, or contradicted by their own evidence. For each item, draft ONE ' +
-  'pointed follow-up question that pins down the specific missing detail or resolves the discrepancy — demanding ' +
-  'concrete evidence, figures, names, or dates. Return STRICT JSON: ' +
-  '{"followUps":[{"parentId":"<the id given>","text":"<the follow-up question>","hint":"<=120 chars"}]}. ' +
-  'Keep each follow-up answerable and specific; do not repeat the original question verbatim.';
-
 /** Default batched generator: ONE LLM call for all weak items. Fail-safe is handled by the caller. */
 async function llmGenerate(input: FollowUpGenInput): Promise<GeneratedFollowUp[]> {
   const { createLLM } = await import('../../config/llmProvider.js');
@@ -90,7 +83,7 @@ async function llmGenerate(input: FollowUpGenInput): Promise<GeneratedFollowUp[]
     .join('\n\n');
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveDdqFollowupPrompt()).text },
       { role: 'user', content: `Draft one follow-up per item.\n\n${user}` },
     ],
     { callbacks: getCallbacks({ feature: 'ddq-followup', sessionId: input.sessionId }) }

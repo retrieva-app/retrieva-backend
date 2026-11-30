@@ -78,33 +78,61 @@ export interface ClauseGapReport {
   items: ClauseGapItem[];
 }
 
-// A requirement is "covered" only when the draft hits a MAJORITY of its signals; touched-but-thin
-// is "weak" (present, but legal should harden it); untouched is "missing".
-const COVERED_RATIO = 0.5;
+// A requirement is "covered" when the draft addresses it; touched-but-thin is "weak" (present, but
+// legal should harden it); untouched is "missing". (F2 recalibration.)
+const COVERED_RATIO = 0.4;
+
+// Stopwords dropped when tokenising a signal phrase — so a signal like "description of the services"
+// matches a clause that says "description of services" (and "ISO 27001" matches "ISO/IEC 27001:2022").
+const SIGNAL_STOPWORDS = new Set([
+  'the', 'of', 'to', 'be', 'a', 'an', 'and', 'or', 'for', 'in', 'on', 'at', 'by', 'with', 'all', 'any',
+]);
+
+const normalizeText = (s: unknown) => String(s || '').toLowerCase().replace(/\s+/g, ' ');
+
+/** Significant tokens of a signal phrase (drop stopwords + 1–2 char noise, keep acronyms/numbers). */
+function signalTokens(signal: string): string[] {
+  return normalizeText(signal)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3 && !SIGNAL_STOPWORDS.has(w));
+}
+
+/**
+ * Token-subset match: a signal is "present" in the draft when ALL its significant tokens appear in the
+ * normalised draft text. More tolerant than exact-substring (survives "/IEC", ":2022", "the", word
+ * order) while still requiring the concept's keywords — fixes the false-"missing" on real prose (F2).
+ */
+function signalPresent(draftNorm: string, signal: string): boolean {
+  const toks = signalTokens(signal);
+  if (!toks.length) return false;
+  return toks.every((t) => draftNorm.includes(t));
+}
 
 /**
  * Gap-check a draft contract against the arrangement's required Art. 30 clause pack. Deterministic:
  * runs the clause→control pattern mapper over the draft and classifies each required clause
  * covered / weak / missing. Pure (text in, report out) — unit-testable without a DB or a model.
  */
-/** Coverage verdict for a clause given its touchpoint hit + signal coverage ratio. */
-function clauseCoverage(hit: any, coverageRatio: number): ClauseCoverage {
-  if (!hit || hit.clauseCount === 0) return 'missing';
-  if (coverageRatio >= COVERED_RATIO) return 'covered';
+/** Coverage verdict from how many of a clause's signals the draft addresses. */
+function clauseCoverage(matched: number, coverageRatio: number): ClauseCoverage {
+  if (matched === 0) return 'missing';
+  // Covered when a majority(ish) of signals are hit OR at least two distinct signals are — a concise
+  // real clause names a couple of the concept's terms, not every synonym (F2).
+  if (coverageRatio >= COVERED_RATIO || matched >= 2) return 'covered';
   return 'weak';
 }
 
-/** Classify a single required clause against the draft's control touchpoints. */
-function classifyClauseGap(clause: any, byControl: Map<any, any>): ClauseGapItem {
+/** Classify a single required clause by token-subset matching its signals against the whole draft. */
+function classifyClauseGap(clause: any, draftNorm: string, byControl: Map<any, any>): ClauseGapItem {
   const hit = byControl.get(clause.controlId);
-  const matchedSignals = hit?.matchedPatterns ?? [];
-  const total = clause.signals.length || 1;
+  const matchedSignals = (clause.signals ?? []).filter((s: string) => signalPresent(draftNorm, s));
+  const total = clause.signals?.length || 1;
   const coverageRatio = Math.min(1, matchedSignals.length / total);
-  const coverage = clauseCoverage(hit, coverageRatio);
+  const coverage = clauseCoverage(matchedSignals.length, coverageRatio);
   return {
     ...clause,
     coverage,
-    clauseCount: hit?.clauseCount ?? 0,
+    clauseCount: hit?.clauseCount ?? matchedSignals.length,
     matchedSignals,
     coverageRatio,
     sample: hit?.sample ?? null,
@@ -119,8 +147,11 @@ export function gapCheckClausePack(
   const pack = buildClausePack(arr, version);
   const touchpoints = summarizeControlTouchpoints(draftText, { version });
   const byControl = new Map(touchpoints.map((t) => [t.controlId, t]));
+  const draftNorm = normalizeText(draftText);
 
-  const items: ClauseGapItem[] = pack.clauses.map((clause) => classifyClauseGap(clause, byControl));
+  const items: ClauseGapItem[] = pack.clauses.map((clause) =>
+    classifyClauseGap(clause, draftNorm, byControl)
+  );
 
   const count = (c: ClauseCoverage) => items.filter((i) => i.coverage === c).length;
   return {

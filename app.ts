@@ -36,6 +36,7 @@ import completenessRoutes from './modules/completeness/completeness.routes.js';
 import surveillanceRoutes from './modules/surveillance/surveillance.routes.js';
 import amendmentsRoutes from './modules/amendments/amendments.routes.js';
 import ddqContradictionsRoutes from './modules/ddq-contradictions/ddq-contradictions.routes.js';
+import reconciliationRoutes from './modules/reconciliation/reconciliation.routes.js';
 import exitStrategyRoutes from './modules/exit-strategy/exit-strategy.routes.js';
 import questionnaireRoutes from './routes/questionnaireRoutes.js';
 import questionnairePublicRoutes from './routes/questionnairePublicRoutes.js';
@@ -357,6 +358,17 @@ app.use(
   requireActivePlan,
   setEntityContext,
   ddqContradictionsRoutes
+);
+// Cross-source reconciliation (RTV-gap-2) — org-scoped. Detects contradictions across the sources
+// describing an arrangement (contract terms / service & function records / supplier profile) and writes
+// prioritised cases (disagreeing sources + proposed correction) into an inbox (informs, never
+// auto-mutates); setEntityContext applies RTV-54 isolation to the graph load + inbox.
+app.use(
+  '/api/v1/reconciliation',
+  optionalAuth,
+  requireActivePlan,
+  setEntityContext,
+  reconciliationRoutes
 );
 // Dynamic exit strategy (RTV-99/100/101/102) — org-scoped. For a CIF arrangement, drafts exit artefacts
 // (alternative providers / exit blueprint / reintegration estimate) into an inbox for the risk owner;

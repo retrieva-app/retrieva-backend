@@ -4,6 +4,8 @@ import { catchAsync, sendSuccess, sendError } from '../../utils/index.js';
 import { sha256 } from '../../utils/security/crypto.js';
 import { parseFile } from '../../services/fileIngestionService.js';
 import { indexArrangementText } from '../../services/assessment/arrangementRag.js';
+import { isStorageConfigured, uploadFile, buildEvidenceKey } from '../../config/storage.js';
+import logger from '../../config/logger.js';
 import { can } from '../../services/security/can.js';
 import { recordAudit } from '../../services/auditLogService.js';
 import { ALL_EVIDENCE_CATEGORIES } from '../../services/evidence/categories.js';
@@ -118,6 +120,20 @@ function buildIntakeFields(body: any, userId: string) {
   };
 }
 
+// Arrangement-scoped contract metadata (RTV-gap-1). DORA Art.30 / RT.02.01 B_02.02 terms live on the
+// arrangement, not the vendor. '' → null; numeric day-counts persisted as string|null (drizzle numeric).
+function buildContractFields(body: any) {
+  const num = (v: any) => (v === '' || v == null ? null : String(v));
+  return {
+    contractReference: body.contractReference?.trim() || null,
+    contractStartDate: body.contractStartDate || null,
+    contractEndDate: body.contractEndDate || null,
+    noticePeriodDays: num(body.noticePeriodDays),
+    providerNoticePeriodDays: num(body.providerNoticePeriodDays),
+    governingLawCountry: body.governingLawCountry?.trim() || null,
+  };
+}
+
 // Coerce the arrangement-create form body into the persisted row (handles the nullable intake fields).
 function buildArrangementRow(body: any, organizationId: string, userId: string) {
   return {
@@ -135,6 +151,7 @@ function buildArrangementRow(body: any, organizationId: string, userId: string) 
     // RTV-31 trigger → initial lifecycle state (🟢 new → prospect; 🟡 existing/default → active).
     lifecycleStatus: initialStatusForTrigger(body.trigger),
     ...buildIntakeFields(body, userId),
+    ...buildContractFields(body),
     createdBy: userId,
   };
 }
@@ -151,6 +168,24 @@ export const createArrangement = catchAsync(async (req: Request, res: Response) 
   );
   const maps = await loadDimensionMaps(organizationId);
   sendSuccess(res, 201, 'Arrangement created', { arrangement: enrichArrangement(row, maps) });
+});
+
+// PATCH /api/v1/arrangements/:id/contract — set arrangement-scoped contract metadata (RTV-gap-1).
+// Used when a prospect gets contracted (Workflow B) or to backfill an imported arrangement.
+export const updateArrangementContract = catchAsync(async (req: Request, res: Response) => {
+  const organizationId = requireOrg(req, res);
+  if (!organizationId) return;
+  const id = String(req.params.id);
+  const existing = await arrangementRepository.findByIdInOrg(organizationId, id);
+  if (!existing) return sendError(res, 404, 'Arrangement not found');
+  const updated = await arrangementRepository.updateContractMetadata(
+    organizationId,
+    id,
+    buildContractFields(req.body)
+  );
+  if (!updated) return sendError(res, 404, 'Arrangement not found');
+  const maps = await loadDimensionMaps(organizationId);
+  sendSuccess(res, 200, 'Contract metadata updated', { arrangement: enrichArrangement(updated, maps) });
 });
 
 export const getArrangement = catchAsync(async (req: Request, res: Response) => {
@@ -412,6 +447,24 @@ export const ingestArrangementEvidence = catchAsync(async (req: Request, res: Re
   }
 
   const chunks = await indexArrangementText(String(req.params.id), req.file.originalname, text);
+  // Retain the SOURCE document in object storage (R2) — DORA audit needs the original, not just the
+  // indexed text. Best-effort: a storage outage must not fail the ingest (text is already indexed).
+  let storageKey: string | null = null;
+  if (isStorageConfigured()) {
+    try {
+      storageKey = await uploadFile(
+        buildEvidenceKey(organizationId, String(req.params.id), req.file.originalname),
+        req.file.buffer,
+        req.file.mimetype || 'application/octet-stream'
+      );
+    } catch (err) {
+      logger.warn('Evidence stored to index but NOT to object storage', {
+        service: 'arrangements',
+        arrangementId: String(req.params.id),
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
   const evidence = await evidenceRepository.createDeduped({
     organizationId,
     scope: 'arrangement',
@@ -419,6 +472,7 @@ export const ingestArrangementEvidence = catchAsync(async (req: Request, res: Re
     document: req.file.originalname,
     source: 'uploaded document',
     hash: sha256(text),
+    storageKey,
     createdBy: req.user!.userId,
   });
   // Workflow C #4 — a newly-ingested document on an active arrangement reopens it for reassessment.
@@ -507,11 +561,14 @@ export const createProvider = catchAsync(async (req: Request, res: Response) => 
   const organizationId = requireOrg(req, res);
   if (!organizationId) return;
   if (!req.body.name) return sendError(res, 400, 'name is required');
-  // Reuse the deduped node identity (one provider per org by canonical name).
+  // Reuse the deduped node identity (one provider per org by canonical name). Capture the provider's
+  // LEI + ISO-3166 country (RT.02.01 B_05 + the reconciliation residency check) — F1/F4.
   const node = await providerGraphRepository.findOrCreateNode(organizationId, {
     kind: 'external',
     name: req.body.name,
     tier: req.body.tier ?? null,
+    lei: req.body.lei?.trim() || null,
+    country: req.body.country?.trim() || null,
   });
   sendSuccess(res, 201, 'Provider created', { provider: node });
 });

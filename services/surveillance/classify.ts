@@ -6,6 +6,7 @@
  * is injectable + fail-safe: on any error it falls back to the deterministic base (never throws).
  */
 import logger from '../../config/logger.js';
+import { resolveSurveillanceClassifyPrompt } from '../../config/promptManager.js';
 import type { SurveillanceSignal, SurveillanceSeverity } from './types.js';
 
 /** Map the Statuspage `impact` (none|minor|major|critical) to a deterministic base severity. */
@@ -39,12 +40,6 @@ export function shouldLlmClassify(signal: SurveillanceSignal): boolean {
   return unresolved || highImpact;
 }
 
-const SYSTEM_PROMPT =
-  'You triage third-party ICT provider incidents for a DORA operational-resilience register. ' +
-  'Given one incident, return STRICT JSON {"severity":"critical|high|medium|low","relevant":true|false,"rationale":"<=160 chars"}. ' +
-  'severity = operational impact on a dependent financial entity (outage/breach = high/critical; degraded = medium; informational/scheduled maintenance = low). ' +
-  'relevant = false ONLY for pure noise (marketing, resolved-long-ago with no impact, scheduled maintenance with no disruption).';
-
 export interface ClassifyDeps {
   /** Injected LLM for tests; defaults to the production gateway model. */
   classifyFn?: (signal: SurveillanceSignal) => Promise<{ severity: SurveillanceSeverity; relevant: boolean; rationale: string }>;
@@ -66,7 +61,7 @@ async function llmClassify(signal: SurveillanceSignal, sessionId?: string): Prom
     `Summary: ${signal.summary || '(none)'}`;
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveSurveillanceClassifyPrompt()).text },
       { role: 'user', content: user },
     ],
     { callbacks: getCallbacks({ feature: 'surveillance-classify', sessionId }) }

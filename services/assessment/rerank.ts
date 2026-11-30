@@ -11,7 +11,8 @@
 import { createLLM } from '../../config/llmProvider.js';
 import { getCallbacks } from '../../config/tracing.js';
 import logger from '../../config/logger.js';
-import { RERANK_SYSTEM_PROMPT, buildRerankUserPrompt } from '../../prompts/rerankPrompts.js';
+import { buildRerankUserPrompt } from '../../prompts/rerankPrompts.js';
+import { resolveRerankPrompt } from '../../config/promptManager.js';
 
 export const RERANK_ENABLED = process.env.ASSESSMENT_RERANK_ENABLED === 'true';
 // How many candidates to retrieve before reranking, and how many to keep for the judge.
@@ -69,7 +70,7 @@ export function makeRerankSelector(ctx: { sessionId?: string } = {}): RerankSele
     const callbacks = getCallbacks({ feature: 'assessment-rerank', sessionId: ctx.sessionId });
     const res = await llm.invoke(
       [
-        { role: 'system', content: RERANK_SYSTEM_PROMPT },
+        { role: 'system', content: (await resolveRerankPrompt()).text },
         { role: 'user', content: buildRerankUserPrompt(control, spans) },
       ],
       { callbacks }

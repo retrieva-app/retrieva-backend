@@ -57,7 +57,9 @@ function toSnapshotArrangement(a: any, maps: SnapshotMaps) {
     businessFunctionId: a.businessFunctionId,
     businessFunctionName: coalesce(bf?.name, a.businessFunctionId.slice(0, 8)),
     businessFunctionCriticalFlag: coalesce(bf?.criticalOrImportant, false),
-    contractValidUntil: coalesce(maps.contractValidUntilByArr.get(a.id), null),
+    // The arrangement's own signed contract end date is AUTHORITATIVE (RTV-gap-1); fall back to the
+    // furthest-out contract-evidence validity when no contract end is recorded on the arrangement.
+    contractValidUntil: a.contractEndDate ?? maps.contractValidUntilByArr.get(a.id) ?? null,
     // P3 (ESA referential integrity): the cross-template reference ids (RT.02.01 → RT.01.01/RT.03).
     legalEntityId: a.legalEntityId,
     providerId: a.providerId,

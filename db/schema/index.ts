@@ -42,6 +42,7 @@ export * from './surveillanceEvents.js';
 export * from './contractAmendments.js';
 // Answer-vs-evidence contradiction detection (RTV-103/105) — the DDQ contradiction inbox.
 export * from './ddqContradictions.js';
+export * from './reconciliationCases.js';
 // Dynamic exit strategy & transition planning (RTV-99/100/101/102) — the exit-artefact inbox.
 export * from './exitArtefacts.js';
 // Unified per-vendor DORA score — the append-only score history behind the live trend.

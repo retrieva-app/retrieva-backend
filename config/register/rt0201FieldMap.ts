@@ -118,6 +118,45 @@ export const RT0201_TEMPLATES = {
         required: false,
         source: (r: RegisterRow) => val(r.serviceName),
       },
+      // Arrangement-scoped contract terms (RTV-gap-1). required:false so prospects (no signed
+      // contract yet) don't flood the gap list — missing/expired/contradictory contract data is
+      // surfaced by the completeness rules + the cross-source reconciliation engine instead.
+      {
+        code: 'B_02.02.0060',
+        label: 'Contract reference',
+        required: false,
+        source: (r: RegisterRow) => val(r.contractReference),
+      },
+      {
+        code: 'B_02.02.0070',
+        label: 'Contract start (entry into force)',
+        required: false,
+        source: (r: RegisterRow) => val(r.contractStart),
+      },
+      {
+        code: 'B_02.02.0080',
+        label: 'Contract end date',
+        required: false,
+        source: (r: RegisterRow) => val(r.contractEnd),
+      },
+      {
+        code: 'B_02.02.0090',
+        label: 'Notice period — financial entity (days)',
+        required: false,
+        source: (r: RegisterRow) => val(r.noticePeriodDays),
+      },
+      {
+        code: 'B_02.02.0100',
+        label: 'Notice period — ICT provider (days)',
+        required: false,
+        source: (r: RegisterRow) => val(r.providerNoticePeriodDays),
+      },
+      {
+        code: 'B_02.02.0110',
+        label: 'Governing law country',
+        required: false,
+        source: (r: RegisterRow) => val(r.governingLawCountry),
+      },
       {
         code: 'B_02.03.0010',
         label: 'Criticality (CIF)',

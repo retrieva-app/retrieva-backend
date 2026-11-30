@@ -8,6 +8,7 @@
  * unit-tests with no DB/LLM/Qdrant. Governance: it INFORMS, never auto-fails a vendor.
  */
 import logger from '../../config/logger.js';
+import { resolveDdqContradictionPrompt } from '../../config/promptManager.js';
 
 export type ContradictionSeverity = 'high' | 'medium' | 'low';
 
@@ -86,15 +87,6 @@ const SEVERITIES: ContradictionSeverity[] = ['high', 'medium', 'low'];
 const EVIDENCE_TOPK = 3;
 const MAX_CANDIDATES = 25; // bound the single LLM prompt (most-answered DDQs are ~32 Qs)
 
-const SYSTEM_PROMPT =
-  'You are a DORA third-party-risk analyst detecting "paper compliance" — where a vendor\'s questionnaire ANSWER ' +
-  'contradicts, or is not supported by, the vendor\'s OWN evidence documents. For each item you are given the question, ' +
-  'the vendor\'s answer, and the most relevant passages from their evidence. Flag ONLY genuine contradictions or clearly ' +
-  'unsupported claims — NOT mere absence of detail. Return STRICT JSON: ' +
-  '{"verdicts":[{"questionId":"<id>","contradicts":true|false,"severity":"high|medium|low","reason":"<=200 chars citing what the evidence shows"}]}. ' +
-  'severity: high = the evidence directly refutes a material claim; medium = partial/ambiguous conflict; low = minor/unsupported. ' +
-  'When the evidence neither supports nor refutes the answer, set contradicts=false.';
-
 /** Default batched classifier: ONE LLM call for all candidates. Fail-safe is handled by the caller. */
 async function llmClassifyBatch(items: ClassifyItem[], sessionId?: string): Promise<ClassifyVerdict[]> {
   const { createLLM } = await import('../../config/llmProvider.js');
@@ -111,7 +103,7 @@ async function llmClassifyBatch(items: ClassifyItem[], sessionId?: string): Prom
     .join('\n\n');
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveDdqContradictionPrompt()).text },
       { role: 'user', content: `Judge each item for answer-vs-evidence contradiction.\n\n${user}` },
     ],
     { callbacks: getCallbacks({ feature: 'ddq-contradiction', sessionId }) }

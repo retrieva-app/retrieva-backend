@@ -19,6 +19,24 @@ import {
   DORA_SYSTEM_PROMPT,
 } from '../prompts/gapAnalysisPrompts.js';
 import { VERDICT_JUDGE_SYSTEM_PROMPT } from '../prompts/assessmentPrompts.js';
+import { APP_MAPPING_SYSTEM_PROMPT, GENERIC_INGESTION_SYSTEM_PROMPT } from '../prompts/discoveryPrompts.js';
+import { RERANK_SYSTEM_PROMPT } from '../prompts/rerankPrompts.js';
+import { CONTRACT_EXTRACTION_SYSTEM_PROMPT, ADOPTION_REQUEST_SYSTEM_PROMPT } from '../prompts/intakePrompts.js';
+import { SUBPROVIDER_EXTRACT_SYSTEM_PROMPT } from '../prompts/concentrationPrompts.js';
+import { QUESTIONNAIRE_SCORER_SYSTEM_PROMPT } from '../prompts/questionnairePrompts.js';
+import { AMENDMENT_SYSTEM_PROMPT } from '../prompts/amendmentPrompts.js';
+import { SURVEILLANCE_CLASSIFY_SYSTEM_PROMPT } from '../prompts/surveillancePrompts.js';
+import {
+  DDQ_FOLLOWUP_SYSTEM_PROMPT,
+  DDQ_CONTRADICTION_SYSTEM_PROMPT,
+  DDQ_DYNAMIC_SYSTEM_PROMPT,
+} from '../prompts/ddqPrompts.js';
+import {
+  EXIT_BLUEPRINT_SYSTEM_PROMPT,
+  EXIT_PROVIDER_MATCHING_SYSTEM_PROMPT,
+  EXIT_REINTEGRATION_SYSTEM_PROMPT,
+} from '../prompts/exitStrategyPrompts.js';
+import { RAG_LLM_JUDGE_SYSTEM_PROMPT, CROSS_ENCODER_RERANK_SYSTEM_PROMPT } from '../prompts/ragJudgePrompts.js';
 import logger from './logger.js';
 
 const PROMPT_LABEL = process.env.LANGFUSE_PROMPT_LABEL || 'latest';
@@ -30,6 +48,24 @@ export const PROMPT_NAMES = {
   doraGap: 'retrieva-dora-gap-system',
   visionCaption: 'retrieva-vision-caption',
   verdictJudge: 'retrieva-verdict-judge',
+  // Newly-managed system prompts (RTV-14 extension).
+  appMapping: 'retrieva-app-mapping-system',
+  rerank: 'retrieva-rerank-system',
+  contractExtraction: 'retrieva-contract-extraction-system',
+  adoptionRequest: 'retrieva-adoption-request-system',
+  subproviderExtract: 'retrieva-subprovider-extract-system',
+  questionnaireScorer: 'retrieva-questionnaire-scorer-system',
+  amendment: 'retrieva-amendment-system',
+  surveillanceClassify: 'retrieva-surveillance-classify-system',
+  ddqFollowup: 'retrieva-ddq-followup-system',
+  ddqContradiction: 'retrieva-ddq-contradiction-system',
+  ddqDynamic: 'retrieva-ddq-dynamic-system',
+  exitBlueprint: 'retrieva-exit-blueprint-system',
+  genericIngestion: 'retrieva-generic-ingestion-system',
+  exitProviderMatching: 'retrieva-exit-provider-matching-system',
+  crossEncoderRerank: 'retrieva-cross-encoder-rerank-system',
+  exitReintegration: 'retrieva-exit-reintegration-system',
+  ragLlmJudge: 'retrieva-rag-llm-judge-system',
 };
 
 // The verdict judge runs at temperature 0 (deterministic grading). A Langfuse prompt-config edit
@@ -83,6 +119,34 @@ interface ResolveManagedPromptArgs {
   fallbackConfig?: ModelParams | null;
 }
 
+// Fetch the managed Langfuse prompt, swallowing any error (outage/misconfig) → null so the Git fallback
+// is always reachable. This is the whole point of prompt management — it must NEVER throw past here.
+async function fetchLangfusePrompt(name: string): Promise<any> {
+  try {
+    return await getLangfusePrompt(name, { label: PROMPT_LABEL });
+  } catch (e) {
+    logger.warn('Langfuse prompt fetch failed — using Git fallback', {
+      service: 'prompt-manager', name, error: e instanceof Error ? e.message : String(e),
+    });
+    return null;
+  }
+}
+
+// Compile a fetched Langfuse prompt → the resolved shape, or null if compile fails (→ Git fallback).
+function compileManagedPrompt(lf: any, name: string, vars: Record<string, unknown>, fallbackConfig: any) {
+  try {
+    const text = lf.compile(vars); // static prompts: vars={} → returns text unchanged
+    const base = safeModelParams(lf.config || {});
+    const modelParams = fallbackConfig ? { ...fallbackConfig, ...base } : base;
+    return { text, langfusePrompt: lf, source: 'langfuse', label: PROMPT_LABEL, modelParams };
+  } catch (e) {
+    logger.warn('Langfuse prompt.compile failed — using Git fallback', {
+      service: 'prompt-manager', name, error: e instanceof Error ? e.message : String(e),
+    });
+    return null;
+  }
+}
+
 // Internal (de-exported, AUD-P1): resolved only by the per-prompt helpers in this module.
 async function resolveManagedPrompt({
   name,
@@ -90,21 +154,9 @@ async function resolveManagedPrompt({
   vars = {},
   fallbackConfig = null,
 }: ResolveManagedPromptArgs) {
-   
-  const lf: any = await getLangfusePrompt(name, { label: PROMPT_LABEL });
-  if (lf) {
-    try {
-      const text = lf.compile(vars); // static prompts: vars={} → returns text unchanged
-      const modelParams = fallbackConfig
-        ? { ...fallbackConfig, ...safeModelParams(lf.config || {}) }
-        : safeModelParams(lf.config || {});
-      return { text, langfusePrompt: lf, source: 'langfuse', label: PROMPT_LABEL, modelParams };
-    } catch (e) {
-      logger.warn('Langfuse prompt.compile failed — using Git fallback', {
-        service: 'prompt-manager', name, error: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
+  const lf = await fetchLangfusePrompt(name);
+  const compiled = lf ? compileManagedPrompt(lf, name, vars, fallbackConfig) : null;
+  if (compiled) return compiled;
   return {
     text: renderMustacheLite(fallbackTemplate, vars),
     langfusePrompt: null,
@@ -163,6 +215,95 @@ export function resolveVerdictJudgePrompt() {
     fallbackTemplate: VERDICT_JUDGE_SYSTEM_PROMPT,
     fallbackConfig: VERDICT_JUDGE_CONFIG,
   });
+}
+
+// ── Newly-managed system prompts (RTV-14 extension) ─────────────────────────────
+// All are STATIC (no template variables) — the user message is built in code at the call site. They
+// are Langfuse-first with the Git baseline (imported above from the pure prompts/ modules) as fallback.
+
+/** Discovery app→arrangement mapping system prompt (static). */
+export function resolveAppMappingPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.appMapping, fallbackTemplate: APP_MAPPING_SYSTEM_PROMPT });
+}
+
+/** Evidence-passage reranker system prompt (static). */
+export function resolveRerankPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.rerank, fallbackTemplate: RERANK_SYSTEM_PROMPT });
+}
+
+/** Contract-extraction intake system prompt (static). */
+export function resolveContractExtractionPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.contractExtraction, fallbackTemplate: CONTRACT_EXTRACTION_SYSTEM_PROMPT });
+}
+
+/** Adoption-request (pre-contractual) intake system prompt (static). */
+export function resolveAdoptionRequestPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.adoptionRequest, fallbackTemplate: ADOPTION_REQUEST_SYSTEM_PROMPT });
+}
+
+/** Sub-provider extraction system prompt (static). */
+export function resolveSubproviderExtractPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.subproviderExtract, fallbackTemplate: SUBPROVIDER_EXTRACT_SYSTEM_PROMPT });
+}
+
+/** Questionnaire-scorer system prompt (static). */
+export function resolveQuestionnaireScorerPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.questionnaireScorer, fallbackTemplate: QUESTIONNAIRE_SCORER_SYSTEM_PROMPT });
+}
+
+/** Contract-amendment (redliner) system prompt (static). */
+export function resolveAmendmentPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.amendment, fallbackTemplate: AMENDMENT_SYSTEM_PROMPT });
+}
+
+/** Surveillance incident-triage classification system prompt (static). */
+export function resolveSurveillanceClassifyPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.surveillanceClassify, fallbackTemplate: SURVEILLANCE_CLASSIFY_SYSTEM_PROMPT });
+}
+
+/** DDQ follow-up generation system prompt (static). */
+export function resolveDdqFollowupPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.ddqFollowup, fallbackTemplate: DDQ_FOLLOWUP_SYSTEM_PROMPT });
+}
+
+/** DDQ contradiction-detection system prompt (static). */
+export function resolveDdqContradictionPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.ddqContradiction, fallbackTemplate: DDQ_CONTRADICTION_SYSTEM_PROMPT });
+}
+
+/** DDQ dynamic-question generation system prompt (static). */
+export function resolveDdqDynamicPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.ddqDynamic, fallbackTemplate: DDQ_DYNAMIC_SYSTEM_PROMPT });
+}
+
+/** Exit-strategy blueprint system prompt (static). */
+export function resolveExitBlueprintPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.exitBlueprint, fallbackTemplate: EXIT_BLUEPRINT_SYSTEM_PROMPT });
+}
+
+/** Generic tabular-export ingestion mapping system prompt (static). */
+export function resolveGenericIngestionPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.genericIngestion, fallbackTemplate: GENERIC_INGESTION_SYSTEM_PROMPT });
+}
+
+/** Exit-strategy provider-matching system prompt (static). */
+export function resolveExitProviderMatchingPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.exitProviderMatching, fallbackTemplate: EXIT_PROVIDER_MATCHING_SYSTEM_PROMPT });
+}
+
+/** Cross-encoder (LLM) rerank system prompt (static). */
+export function resolveCrossEncoderRerankPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.crossEncoderRerank, fallbackTemplate: CROSS_ENCODER_RERANK_SYSTEM_PROMPT });
+}
+
+/** Exit-strategy reintegration system prompt (static). */
+export function resolveExitReintegrationPrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.exitReintegration, fallbackTemplate: EXIT_REINTEGRATION_SYSTEM_PROMPT });
+}
+
+/** RAG LLM-as-judge system prompt (static). */
+export function resolveRagLlmJudgePrompt() {
+  return resolveManagedPrompt({ name: PROMPT_NAMES.ragLlmJudge, fallbackTemplate: RAG_LLM_JUDGE_SYSTEM_PROMPT });
 }
 
 export const __testables = { renderMustacheLite, safeModelParams, PROMPT_LABEL, RAG_PROMPT_NAME };

@@ -63,6 +63,17 @@ export const arrangements = pgTable(
     expectedCostCurrency: text('expected_cost_currency'), // ISO code, UI defaults EUR
     requestedStartDate: date('requested_start_date'), // desired go-live
     requestedBy: uuid('requested_by').references(() => users.id, { onDelete: 'set null' }), // the business owner
+    // ── Arrangement-scoped contract metadata (RTV-gap-1) ─────────────────────────
+    // DORA Art. 30 + RT.02.01 B_02.02 live on the ARRANGEMENT, not the vendor: the same provider
+    // (e.g. Azure) can back two functions under two separate contracts with different end dates and
+    // notice periods. These supersede the legacy per-vendor fields on `workspaces`. All nullable —
+    // a prospect has no signed contract yet; imported rows backfill over time.
+    contractReference: text('contract_reference'), // B_02.02 contractual-arrangement reference number
+    contractStartDate: date('contract_start_date'), // B_02.02 date of entry into force
+    contractEndDate: date('contract_end_date'), // B_02.02 end date of contract
+    noticePeriodDays: numeric('notice_period_days', { precision: 6, scale: 0 }), // notice period for the financial entity (days)
+    providerNoticePeriodDays: numeric('provider_notice_period_days', { precision: 6, scale: 0 }), // notice period for the ICT provider (days)
+    governingLawCountry: text('governing_law_country'), // B_02.02 ISO-3166 country of governing law
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })

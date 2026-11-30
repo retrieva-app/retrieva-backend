@@ -56,6 +56,27 @@ export class ArrangementRepository extends BaseDrizzleRepository {
     return row ?? null;
   }
 
+  /** Set arrangement-scoped contract metadata (RTV-gap-1) — entity-scoped, mirrors setLifecycle. */
+  async updateContractMetadata(
+    organizationId: string,
+    id: string,
+    values: Record<string, unknown>
+  ) {
+    const [row] = await this.db
+      .update(arrangements)
+      .set({ ...values, updatedAt: new Date() })
+      .where(
+        and(
+          eq(arrangements.id, id),
+          eq(arrangements.organizationId, organizationId),
+          entityScopeCondition(arrangements.organizationId, { action: 'arrangement:edit' }),
+          legalEntityScopeCondition(arrangements.legalEntityId, { action: 'arrangement:edit' })
+        )
+      )
+      .returning();
+    return row ?? null;
+  }
+
   async listByOrg(organizationId: string) {
     return this.find(
       and(

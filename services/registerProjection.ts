@@ -90,6 +90,13 @@ function buildB02(
       dataResidency: orNull(a.dataResidency),
       dependency: orNull(a.dependency),
       exitDifficulty: orNull(a.exitDifficulty),
+      // Arrangement-scoped contract metadata (RTV-gap-1 — B_02.02 contract terms).
+      contractReference: orNull(a.contractReference),
+      contractStart: orNull(a.contractStartDate),
+      contractEnd: orNull(a.contractEndDate),
+      noticePeriodDays: orNull(a.noticePeriodDays),
+      providerNoticePeriodDays: orNull(a.providerNoticePeriodDays),
+      governingLawCountry: orNull(a.governingLawCountry),
       lifecycleStatus: orNull(a.lifecycleStatus), // RTV-31 — register reflects current state
       assessmentStatus: assessmentStatusFor(provider),
       _ref: String(a.id),

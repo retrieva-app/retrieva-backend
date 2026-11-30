@@ -17,7 +17,9 @@
 import logger from '../../config/logger.js';
 import { createLLM } from '../../config/llm.js';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
+import { SystemMessage } from '@langchain/core/messages';
 import { StringOutputParser } from '@langchain/core/output_parsers';
+import { resolveCrossEncoderRerankPrompt } from '../../config/promptManager.js';
 
 interface DocLike {
   pageContent: string;
@@ -187,32 +189,24 @@ async function rerankWithCohere(query: string, documents: DocLike[], options: Re
 }
 
 /**
- * LLM-based re-ranking prompt
+ * Build the LLM re-ranking ChatPromptTemplate from the (Langfuse-managed) system text. The system text
+ * is passed as a LITERAL SystemMessage (no re-templating) so the JSON braces in it are never misparsed;
+ * only the user message is templated ({query}/{document}).
  */
-const LLM_RERANK_PROMPT = ChatPromptTemplate.fromMessages([
-  [
-    'system',
-    `You are a relevance scoring expert. Given a query and a document, rate how relevant the document is to answering the query.
-
-Score from 0 to 10:
-- 10: Directly answers the query with specific information
-- 7-9: Highly relevant, contains key information
-- 4-6: Somewhat relevant, contains related context
-- 1-3: Tangentially related
-- 0: Not relevant at all
-
-Respond with ONLY a JSON object: {{"score": <number>, "reason": "<brief reason>"}}`,
-  ],
-  [
-    'user',
-    `Query: {query}
+function buildRerankPrompt(systemText: string) {
+  return ChatPromptTemplate.fromMessages([
+    new SystemMessage(systemText),
+    [
+      'user',
+      `Query: {query}
 
 Document:
 {document}
 
 Rate the relevance (0-10):`,
-  ],
-]);
+    ],
+  ]);
+}
 
 /**
  * Re-rank documents using LLM scoring
@@ -230,7 +224,8 @@ async function rerankWithLLM(query: string, documents: DocLike[], options: Reran
   // LLM rerank fires on every chat request, runs in parallel batches — keep on
   // the chat purpose so it benefits from fast inference.
   const llm = await createLLM({ purpose: 'chat' });
-  const chain = LLM_RERANK_PROMPT.pipe(llm).pipe(new StringOutputParser());
+  const rerankPrompt = buildRerankPrompt((await resolveCrossEncoderRerankPrompt()).text);
+  const chain = rerankPrompt.pipe(llm).pipe(new StringOutputParser());
 
   // Score documents in parallel (with concurrency limit)
   const BATCH_SIZE = 5;

@@ -11,10 +11,8 @@
  */
 import logger from '../../config/logger.js';
 import { normalizeProposal } from './contractExtractionService.js';
-import {
-  ADOPTION_REQUEST_SYSTEM_PROMPT,
-  buildAdoptionRequestUserPrompt,
-} from '../../prompts/intakePrompts.js';
+import { buildAdoptionRequestUserPrompt } from '../../prompts/intakePrompts.js';
+import { resolveAdoptionRequestPrompt } from '../../config/promptManager.js';
 
 /** Default production model: the cost-gated, traced gateway model (lazy-imported). */
 async function defaultLlm(systemPrompt: string, userPrompt: string, sessionId?: string) {
@@ -80,7 +78,8 @@ async function runAdoptionModel(
   userPrompt: string
 ): Promise<string> {
   try {
-    return await run(ADOPTION_REQUEST_SYSTEM_PROMPT, userPrompt);
+    const systemPrompt = (await resolveAdoptionRequestPrompt()).text;
+    return await run(systemPrompt, userPrompt);
   } catch (err) {
     logger.error('adoption request: model call failed', {
       service: 'intake',

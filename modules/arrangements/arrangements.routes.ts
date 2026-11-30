@@ -6,6 +6,7 @@ import {
   createArrangement,
   getArrangement,
   getOnboardingDecision,
+  updateArrangementContract,
   getContractClauses,
   gapCheckContractClauses,
   getLifecycle,
@@ -39,6 +40,7 @@ arrangementsRouter.post(
   contractUploadMiddleware,
   gapCheckContractClauses
 );
+arrangementsRouter.patch('/:id/contract', authenticate, updateArrangementContract);
 arrangementsRouter.get('/:id/lifecycle', authenticate, getLifecycle);
 arrangementsRouter.patch('/:id/lifecycle', authenticate, transitionLifecycle);
 arrangementsRouter.get('/:id/evidence', authenticate, listArrangementEvidence);

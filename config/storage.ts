@@ -1,10 +1,13 @@
 /**
- * DigitalOcean Spaces (S3-compatible) Storage
+ * Object storage (S3-compatible) — Cloudflare R2 or DigitalOcean Spaces.
  *
- * Provides upload / download / delete helpers for persistent file storage.
- * All keys are prefixed with organizations/{orgId}/... to enforce org-level isolation.
+ * Provides upload / download / delete helpers for persistent file storage (the enterprise
+ * document library: contracts, SOC reports, certs, DPAs — a DORA audit requires retaining the
+ * SOURCE document, not just its extracted text). All keys are prefixed with
+ * organizations/{orgId}/... to enforce org-level isolation.
  *
- * Gracefully no-ops when Spaces env vars are not configured.
+ * Backend selection (first configured wins): **Cloudflare R2** (R2_* env, S3-compatible, region
+ * 'auto') → else **DigitalOcean Spaces** (DO_SPACES_*). Gracefully no-ops when neither is set.
  */
 
 import {
@@ -16,6 +19,13 @@ import {
 import logger from './logger.js';
 
 const {
+  // Cloudflare R2 (preferred when present) — S3-compatible, region must be 'auto'.
+  R2_ENDPOINT,
+  R2_BUCKET,
+  R2_ACCESS_KEY_ID,
+  R2_SECRET_ACCESS_KEY,
+  R2_REGION = 'auto',
+  // DigitalOcean Spaces (fallback).
   DO_SPACES_KEY,
   DO_SPACES_SECRET,
   DO_SPACES_ENDPOINT,
@@ -23,20 +33,46 @@ const {
   DO_SPACES_REGION = 'fra1',
 } = process.env;
 
-/**
- * Returns true when all required Spaces env vars are present.
- */
-export function isStorageConfigured() {
-  return !!(DO_SPACES_KEY && DO_SPACES_SECRET && DO_SPACES_ENDPOINT && DO_SPACES_BUCKET);
-}
+// Resolve the active backend: R2 first, then Spaces. One abstraction over both.
+const r2Configured = !!(R2_ENDPOINT && R2_BUCKET && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY);
+const spacesConfigured = !!(DO_SPACES_KEY && DO_SPACES_SECRET && DO_SPACES_ENDPOINT && DO_SPACES_BUCKET);
 
-const s3 = isStorageConfigured()
-  ? new S3Client({
-      endpoint: DO_SPACES_ENDPOINT,
-      region: DO_SPACES_REGION,
-      credentials: {
+const backend = r2Configured
+  ? {
+      name: 'r2',
+      endpoint: R2_ENDPOINT as string,
+      region: R2_REGION,
+      bucket: R2_BUCKET as string,
+      accessKeyId: R2_ACCESS_KEY_ID as string,
+      secretAccessKey: R2_SECRET_ACCESS_KEY as string,
+    }
+  : spacesConfigured
+    ? {
+        name: 'spaces',
+        endpoint: DO_SPACES_ENDPOINT as string,
+        region: DO_SPACES_REGION,
+        bucket: DO_SPACES_BUCKET as string,
         accessKeyId: DO_SPACES_KEY as string,
         secretAccessKey: DO_SPACES_SECRET as string,
+      }
+    : null;
+
+const BUCKET = backend?.bucket;
+
+/**
+ * Returns true when an object-storage backend (R2 or Spaces) is configured.
+ */
+export function isStorageConfigured() {
+  return backend !== null;
+}
+
+const s3 = backend
+  ? new S3Client({
+      endpoint: backend.endpoint,
+      region: backend.region,
+      credentials: {
+        accessKeyId: backend.accessKeyId,
+        secretAccessKey: backend.secretAccessKey,
       },
     })
   : null;
@@ -70,6 +106,15 @@ export function buildAssessmentFileKey(opts: {
 }
 
 /**
+ * Build the object key for an arrangement evidence file (the enterprise vendor-document library).
+ * organizations/{orgId}/arrangements/{arrId}/evidence/{timestamp}_{fileName}
+ */
+export function buildEvidenceKey(orgId: string, arrangementId: string, fileName: string) {
+  const safe = (fileName || 'document').replace(/[^\w.\-]+/g, '_');
+  return `organizations/${orgId}/arrangements/${arrangementId}/evidence/${Date.now()}_${safe}`;
+}
+
+/**
  * Upload a buffer to Spaces.
  * @param {string} key - Object key (path in bucket)
  * @param {Buffer} buffer - File contents
@@ -85,7 +130,7 @@ export async function uploadFile(
   if (!s3) throw new Error('Storage not configured');
   await s3.send(
     new PutObjectCommand({
-      Bucket: DO_SPACES_BUCKET,
+      Bucket: BUCKET,
       Key: key,
       Body: buffer,
       ContentType: mimeType,
@@ -105,7 +150,7 @@ export async function uploadFile(
  */
 export async function downloadFileStream(key: string) {
   if (!s3) throw new Error('Storage not configured');
-  const response = await s3.send(new GetObjectCommand({ Bucket: DO_SPACES_BUCKET, Key: key }));
+  const response = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
   return response.Body;
 }
 
@@ -115,6 +160,6 @@ export async function downloadFileStream(key: string) {
  */
 export async function deleteFile(key: string) {
   if (!s3) return;
-  await s3.send(new DeleteObjectCommand({ Bucket: DO_SPACES_BUCKET, Key: key }));
+  await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
   logger.info('File deleted from Spaces', { key });
 }

@@ -6,6 +6,7 @@
  * usable draft is always produced. PURE + injectable. The blueprint is a DRAFT for the risk owner.
  */
 import logger from '../../config/logger.js';
+import { resolveExitBlueprintPrompt } from '../../config/promptManager.js';
 import type { ArrangementContext, ExitBlueprintPayload, ExitPhase } from './types.js';
 
 /** A deterministic, context-derived blueprint — the fail-safe (and a sane floor). */
@@ -70,13 +71,6 @@ function fallbackBlueprint(ctx: ArrangementContext): ExitBlueprintPayload {
     assumptions: ['Contractual exit rights exist', 'A target (alternative provider or in-house) is available'],
   };
 }
-
-const SYSTEM_PROMPT =
-  'You are a DORA operational-resilience architect drafting a vendor EXIT / transition plan for a critical/important ICT ' +
-  'arrangement (Art. 28(8)). Produce a phased, realistic blueprint scaled to the exit-difficulty + data sensitivity. ' +
-  'Return STRICT JSON: {"phases":[{"name":"","objective":"","durationEstimate":"","keyActivities":[],"dependencies":[]}],' +
-  '"totalDurationEstimate":"","dataPortability":{"approach":"","formats":[],"secureDeletion":""},' +
-  '"parallelRun":{"recommended":true,"rationale":"","durationEstimate":""},"keyHandover":[],"risks":[],"assumptions":[]}.';
 
 export interface BlueprintDeps {
   generate?: (ctx: ArrangementContext) => Promise<ExitBlueprintPayload>;
@@ -143,7 +137,7 @@ async function llmBlueprint(ctx: ArrangementContext, sessionId?: string): Promis
     `Data classes: ${ctx.dataClasses.join(', ') || '(unspecified)'}\nData residency: ${ctx.dataResidency || '(unspecified)'}`;
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveExitBlueprintPrompt()).text },
       { role: 'user', content: user },
     ],
     { callbacks: getCallbacks({ feature: 'exit-blueprint', sessionId }) }

@@ -11,6 +11,7 @@
  * produce a draft (a minimal hard-coded floor is the last resort). PURE + injectable.
  */
 import logger from '../../config/logger.js';
+import { resolveExitProviderMatchingPrompt } from '../../config/promptManager.js';
 import type { AlternativeProvider, AlternativeSource, ArrangementContext, ProviderMatchPayload } from './types.js';
 
 interface CatalogEntry {
@@ -31,13 +32,6 @@ const HARD_FALLBACK: Record<string, string[]> = {
 };
 
 const norm = (s: string) => (s || '').trim().toLowerCase();
-
-const SYSTEM_PROMPT =
-  'You are a DORA third-party-risk analyst proposing ALTERNATIVE ICT providers a financial entity could switch to for a ' +
-  'critical/important service, to support a viable exit strategy (DORA Art. 28(8)). Propose 3–5 CREDIBLE, real providers ' +
-  'suited to the service type + data-residency/data-class constraints. Prefer alternatives that do NOT deepen the org\'s ' +
-  'existing provider concentration. Return STRICT JSON: {"alternatives":[{"name":"","providerType":"","rationale":"",' +
-  '"switchingConsiderations":"","dataResidencyFit":"","concentrationNote":""}],"note":""}. These are options to verify, not endorsements.';
 
 export interface MatchDeps {
   /** LLM alternatives (ai_proposed). Default = the gateway (fail-safe). */
@@ -107,7 +101,7 @@ async function llmMatch(ctx: ArrangementContext, sessionId?: string): Promise<Al
     `Providers the org already uses of this type (avoid deepening concentration): ${ctx.incumbentSameTypeProviders.join(', ') || '(none on record)'}`;
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveExitProviderMatchingPrompt()).text },
       { role: 'user', content: user },
     ],
     { callbacks: getCallbacks({ feature: 'exit-provider-match', sessionId }) }

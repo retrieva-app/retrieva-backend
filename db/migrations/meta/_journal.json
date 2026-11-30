@@ -267,6 +267,27 @@
       "when": 1795182796550,
       "tag": "0037_smart_domino",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1795943052904,
+      "tag": "0038_arrangement_contract_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1795944735326,
+      "tag": "0039_reconciliation_cases",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1795978925301,
+      "tag": "0040_provider_country",
+      "breakpoints": true
     }
   ]
 }

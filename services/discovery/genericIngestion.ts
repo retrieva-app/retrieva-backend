@@ -13,6 +13,7 @@
 import * as XLSX from 'xlsx';
 import { AppError } from '../../utils/index.js';
 import logger from '../../config/logger.js';
+import { resolveGenericIngestionPrompt } from '../../config/promptManager.js';
 import type { DiscoveredApp } from './types.js';
 
 export const MAX_ROWS = 500;
@@ -95,12 +96,6 @@ export function heuristicMapping(headers: string[]): ColumnMapping {
   };
 }
 
-const SYSTEM_PROMPT =
-  'You map an arbitrary tabular export to a standard schema for third-party discovery. Given the column headers ' +
-  'and a few sample rows, identify WHICH header holds each field. Return STRICT JSON: ' +
-  '{"provider":"<header>","service":"<header|empty>","spend":"<header|empty>","criticality":"<header|empty>","id":"<header|empty>","confidence":0.0}. ' +
-  'provider = the vendor/supplier/provider name column (REQUIRED, your best guess). Use EXACT header strings from the list, or "" if absent. confidence = 0..1.';
-
 export interface InferDeps {
   /** Infer the mapping from sample rows. Default = the LLM (fail-safe to the header heuristic). */
   infer?: (headers: string[], sample: Row[]) => Promise<{ mapping: ColumnMapping; confidence: number }>;
@@ -116,7 +111,7 @@ async function llmInfer(headers: string[], sample: Row[], sessionId?: string): P
     sample.map((r, i) => `${i + 1}. ${JSON.stringify(r)}`).join('\n');
   const res = await llm.invoke(
     [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: (await resolveGenericIngestionPrompt()).text },
       { role: 'user', content: user },
     ],
     { callbacks: getCallbacks({ feature: 'discovery-generic-mapping', sessionId }) }

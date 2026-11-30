@@ -31,14 +31,25 @@ const MIN_USABLE_TEXT = 10;
 const QDRANT_URL = process.env.QDRANT_URL || 'http://localhost:6333';
 const QDRANT_API_KEY = process.env.QDRANT_API_KEY;
 
+// model-name substring → embedding dimension (NVIDIA NIM nemotron = 2048; azure text-embedding-3 = 1536).
+const EMBED_DIM_BY_MODEL: Array<[string, number]> = [
+  ['bge-m3', 1024],
+  ['text-embedding-3', 1536],
+  ['nomic', 768],
+  ['nvidia', 2048],
+  ['nemotron', 2048],
+  ['mistral-embed', 1024],
+];
+
 export function getVectorSize(model = process.env.EMBEDDING_MODEL || 'bge-m3:latest') {
-  if (model.includes('bge-m3')) return 1024;
-  if (model.includes('text-embedding-3')) return 1536;
-  if (model.includes('nomic')) return 768;
-  // NVIDIA NIM embeddings (dev-free): nemotron-3-embed-1b → 2048-dim.
-  if (model.includes('nvidia') || model.includes('nemotron')) return 2048;
-  if (model.includes('mistral-embed')) return 1024;
-  return 1024;
+  // Explicit override WINS — required when EMBEDDING_MODEL is a gateway ALIAS (e.g. LiteLLM 'embed')
+  // that doesn't name the real model, so the dimension can't be inferred from it. Set
+  // EMBEDDING_VECTOR_SIZE to the real embedding dim (e.g. 1536 for azure text-embedding-3-small) so the
+  // per-arrangement Qdrant collection matches the actual vectors (otherwise upserts fail dim-mismatch).
+  const override = Number(process.env.EMBEDDING_VECTOR_SIZE);
+  if (Number.isInteger(override) && override > 0) return override;
+  const hit = EMBED_DIM_BY_MODEL.find(([key]) => model.includes(key));
+  return hit ? hit[1] : 1024;
 }
 
 const VECTOR_SIZE = getVectorSize();
@@ -157,27 +168,27 @@ async function convertPdfViaServices(buffer: any, fileName: any): Promise<string
   return null;
 }
 
+// Plain-text extensions decoded as UTF-8 directly (many DORA artefacts — exported clause lists, DPAs,
+// attestations — arrive as .txt/.md, and the tests + ingest path need a network-free format).
+const TEXT_EXTS = new Set(['txt', 'text', 'md', 'markdown']);
+// Local, deterministic parsers keyed by extension (no network dependency).
+const LOCAL_PARSERS: Record<string, (buffer: any) => string | Promise<string>> = {
+  xlsx: parseXlsx,
+  xls: parseXlsx,
+  docx: parseDocx,
+};
+
 export async function parseFile(buffer: any, fileType: any, fileName: any) {
   const ext = (fileType || '').toLowerCase();
-
-  // Images: OCR-only, no local parser.
-  if (IMAGE_EXTS.has(ext)) {
-    return (await convertToMarkdown(buffer, fileName)) || '';
+  // Images: OCR-only, no local parser. PDFs: conversion-service path (OCR fallback).
+  if (IMAGE_EXTS.has(ext)) return (await convertToMarkdown(buffer, fileName)) || '';
+  if (ext === 'pdf') return parsePdfFile(buffer, fileName);
+  if (TEXT_EXTS.has(ext)) {
+    return (Buffer.isBuffer(buffer) ? buffer.toString('utf8') : String(buffer ?? '')).trim();
   }
-
-  if (ext === 'pdf') {
-    return parsePdfFile(buffer, fileName);
-  }
-
-  switch (ext) {
-    case 'xlsx':
-    case 'xls':
-      return parseXlsx(buffer);
-    case 'docx':
-      return parseDocx(buffer);
-    default:
-      throw new Error(`Unsupported file type: ${fileType}`);
-  }
+  const parser = LOCAL_PARSERS[ext];
+  if (parser) return parser(buffer);
+  throw new Error(`Unsupported file type: ${fileType}`);
 }
 
 // ---------------------------------------------------------------------------

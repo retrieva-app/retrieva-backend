@@ -23,6 +23,16 @@ Return ONLY a JSON object with these fields:
 
 Do not invent a legal entity, a contract, or specific data residency. Output JSON only.`;
 
+/**
+ * Generic tabular-export → discovery-schema mapping prompt (RTV discovery generic ingestion).
+ * Managed in Langfuse as `retrieva-generic-ingestion-system`; this is the Git seed + fallback.
+ */
+export const GENERIC_INGESTION_SYSTEM_PROMPT =
+  'You map an arbitrary tabular export to a standard schema for third-party discovery. Given the column headers ' +
+  'and a few sample rows, identify WHICH header holds each field. Return STRICT JSON: ' +
+  '{"provider":"<header>","service":"<header|empty>","spend":"<header|empty>","criticality":"<header|empty>","id":"<header|empty>","confidence":0.0}. ' +
+  'provider = the vendor/supplier/provider name column (REQUIRED, your best guess). Use EXACT header strings from the list, or "" if absent. confidence = 0..1.';
+
 export function buildAppUserPrompt(app: DiscoveredApp): string {
   const lines = [
     `Map this discovered application (source: ${app.source}) to a proposed arrangement:`,

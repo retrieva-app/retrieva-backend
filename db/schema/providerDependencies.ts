@@ -46,6 +46,10 @@ export const providerNodes = pgTable(
     // provider_node is the shared Provider a contractual arrangement points at. lei = Legal
     // Entity Identifier (RT.02.01); provider_type = growable taxonomy (RTV-33 provider modules).
     lei: text('lei'),
+    // ISO-3166 alpha-2 country of the provider's legal entity (RT.02.01 B_05 "Country of provider",
+    // and the source the cross-source reconciliation compares data residency against). The provider
+    // identity lives on the node, not the legacy vendor workspace (RTV-gap-1/F1/F4).
+    country: text('country'),
     providerType: text('provider_type'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
