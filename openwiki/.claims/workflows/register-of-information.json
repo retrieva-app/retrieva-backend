@@ -1,0 +1,24 @@
+{
+  "page": "workflows/register-of-information.md",
+  "okf_version": "0.2",
+  "recordedCommit": "59b4519",
+  "recordedAt": "2026-11-30",
+  "claims": [
+    {
+      "id": "register.templates",
+      "statement": "The RT.02.01 field map defines the EBA ITS templates B_01/B_02/B_03/B_05/subcontracting; a required field resolving null surfaces as a gap, never a silent blank.",
+      "evidence": [
+        {
+          "path": "config/register/rt0201FieldMap.ts",
+          "blob": "77685e8c7e2e",
+          "note": "template field map"
+        },
+        {
+          "path": "services/registerProjection.ts",
+          "blob": "3618712b5989",
+          "note": "collectGaps"
+        }
+      ]
+    }
+  ]
+}

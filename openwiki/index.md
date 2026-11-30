@@ -47,10 +47,23 @@ regulatory decision** (see [[concepts/ai-native-hitl]] in the product docs; `rep
 **41 Drizzle schema tables** (`db/schema/*`) · **41 migrations** (`db/migrations/*`). Entry point:
 `repo://index.ts` (boots migrations → Express app `repo://app.ts`).
 
+## Grounded Claims
+
+Material facts on these pages are tracked to **versioned source evidence** in [`.claims/`](./.claims/README.md)
+— each claim → the cited file's git blob SHA, so drift is detectable. Check / re-ground:
+
+```bash
+python3 openwiki/.claims/claims.py check      # flag claims whose source blob drifted (→ re-review)
+python3 openwiki/.claims/claims.py generate   # re-ground after updating a page
+```
+
+A `STALE` flag means "re-read the source and confirm the claim still holds" (CI runs this on PRs). 28
+claims across 15 pages at the time of writing.
+
 ## Conventions used here
 
-- **Grounded claims** cite `repo://<path>` (optionally `:line`). When a cited file changes materially,
-  the claim should be re-verified.
+- **Grounded claims** cite `repo://<path>` (optionally `:line`) in prose + `sources:` front matter, and
+  are tracked in `.claims/` (above). When a cited file changes materially, `check` flags the claim.
 - **Human-decision invariant**: anywhere this wiki says "the AI proposes / drafts", a human approves via
   an [[workflows/exception-queues|exception queue]] before it becomes authoritative. This is enforced in
   code (`repo://services/security/can.ts`), not just convention.

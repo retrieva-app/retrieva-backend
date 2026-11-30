@@ -1,0 +1,46 @@
+{
+  "page": "workflows/assessment-pipeline.md",
+  "okf_version": "0.2",
+  "recordedCommit": "59b4519",
+  "recordedAt": "2026-11-30",
+  "claims": [
+    {
+      "id": "assessment.stategraph-nodes",
+      "statement": "The assessment StateGraph has nodes intake -> gap -> findings plus a terminal halt, with a human-confirm interrupt between intake and gap (halt-on-doubt below min confidence).",
+      "evidence": [
+        {
+          "path": "services/orchestrator/assessmentGraph.ts",
+          "blob": "b5aab606283f",
+          "note": "addNode intake/gap/findings/halt"
+        }
+      ]
+    },
+    {
+      "id": "assessment.crew-a2a",
+      "statement": "The gap node calls the CrewAI service over A2A when CREW_A2A_ENABLED, else the in-process engine runs; both return the same {findings,verdicts,citations} schema.",
+      "evidence": [
+        {
+          "path": "services/orchestrator/crewClient.ts",
+          "blob": "ec9608a9ca78",
+          "note": "A2A client"
+        },
+        {
+          "path": "services/assessment/assessmentEngine.ts",
+          "blob": "ae0789449fa0",
+          "note": "in-process engine"
+        }
+      ]
+    },
+    {
+      "id": "assessment.findings-citations",
+      "statement": "Each finding carries deterministic citations [{source,snippet}] from Qdrant (not LLM-invented); the AI draft is preserved beside the human decision.",
+      "evidence": [
+        {
+          "path": "db/schema/findings.ts",
+          "blob": "d4225677bdf5",
+          "note": "citations + status"
+        }
+      ]
+    }
+  ]
+}

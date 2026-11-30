@@ -1,0 +1,46 @@
+{
+  "page": "workflows/evidence-ingestion-rag.md",
+  "okf_version": "0.2",
+  "recordedCommit": "59b4519",
+  "recordedAt": "2026-11-30",
+  "claims": [
+    {
+      "id": "evidence.indra-ocr",
+      "statement": "When INDRA_URL is set, Indra OCR replaces the in-cluster markitdown/Docling conversion path for images and PDFs; falls back to local pdf-parse if the service is down.",
+      "evidence": [
+        {
+          "path": "config/documentConversion.ts",
+          "blob": "5745f2873ec5",
+          "note": "isIndraEnabled/convertViaIndra"
+        }
+      ]
+    },
+    {
+      "id": "evidence.r2-retention",
+      "statement": "Evidence ingest retains the raw source document in object storage (R2) and sets storage_key — best-effort, so a storage outage does not fail the ingest.",
+      "evidence": [
+        {
+          "path": "config/storage.ts",
+          "blob": "2b696ab3d483",
+          "note": "buildEvidenceKey/uploadFile"
+        },
+        {
+          "path": "modules/arrangements/arrangements.controller.ts",
+          "blob": "0a7306325928",
+          "note": "ingestArrangementEvidence"
+        }
+      ]
+    },
+    {
+      "id": "evidence.per-arrangement-qdrant",
+      "statement": "Each arrangement's evidence is indexed into a per-arrangement Qdrant collection with deterministic point IDs (contentHash(arrangementId:fileName:chunkIndex)).",
+      "evidence": [
+        {
+          "path": "services/assessment/arrangementRag.ts",
+          "blob": "efe6f673e3dc",
+          "note": "indexArrangementText"
+        }
+      ]
+    }
+  ]
+}

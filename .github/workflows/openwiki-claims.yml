@@ -1,0 +1,21 @@
+# OpenWiki Grounded Claims — drift check. On PRs that touch code or the wiki, re-check each claim's
+# source blob; a STALE claim means the cited source changed and the wiki page may need re-review.
+# Non-blocking (continue-on-error) — a signal, not a hard gate.
+name: OpenWiki Claims
+
+on:
+  pull_request:
+    paths: ["**/*.ts", "**/*.js", "**/*.py", "openwiki/**"]
+  workflow_dispatch: {}
+
+jobs:
+  drift-check:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Check grounded claims
+        run: python3 openwiki/.claims/claims.py check

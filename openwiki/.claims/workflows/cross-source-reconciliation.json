@@ -1,0 +1,30 @@
+{
+  "page": "workflows/cross-source-reconciliation.md",
+  "okf_version": "0.2",
+  "recordedCommit": "59b4519",
+  "recordedAt": "2026-11-30",
+  "claims": [
+    {
+      "id": "reconciliation.rules",
+      "statement": "The reconciliation engine has six deterministic rules (cif_flag / contract_end_source / data_residency_vs_country / notice_window / lifecycle_vs_contract / provider_lei), each routed to an owning role.",
+      "evidence": [
+        {
+          "path": "services/reconciliation/reconciliationRules.ts",
+          "blob": "07a21badb6d8",
+          "note": "reconcileArrangement"
+        }
+      ]
+    },
+    {
+      "id": "reconciliation.sod",
+      "statement": "A reconciliation case may be decided only by a user who holds its routed role or an admin/risk override.",
+      "evidence": [
+        {
+          "path": "modules/reconciliation/reconciliation.controller.ts",
+          "blob": "89a330c9ff06",
+          "note": "sodDenial/mayDecideCase"
+        }
+      ]
+    }
+  ]
+}
