@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../../config/logger.js', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-const { repo, matchAlternativeProviders, generateExitBlueprint, modelReintegration } = vi.hoisted(() => ({
+const { repo, matchAlternativeProviders, generateExitBlueprint, modelReintegration, can } = vi.hoisted(() => ({
   repo: {
     loadArrangementContext: vi.fn(),
     upsertDraft: vi.fn(),
@@ -18,11 +18,13 @@ const { repo, matchAlternativeProviders, generateExitBlueprint, modelReintegrati
   matchAlternativeProviders: vi.fn(),
   generateExitBlueprint: vi.fn(),
   modelReintegration: vi.fn(),
+  can: vi.fn(),
 }));
 vi.mock('../../repositories/index.js', () => ({ exitArtefactRepository: repo }));
 vi.mock('../../services/exitStrategy/providerMatching.js', () => ({ matchAlternativeProviders }));
 vi.mock('../../services/exitStrategy/exitBlueprint.js', () => ({ generateExitBlueprint }));
 vi.mock('../../services/exitStrategy/reintegration.js', () => ({ modelReintegration }));
+vi.mock('../../services/security/can.js', () => ({ can }));
 
 vi.mock('../../utils/index.js', () => ({
   catchAsync: (fn: any) => async (req: any, res: any, next: any) => {
@@ -59,6 +61,7 @@ const cifCtx = { providerName: 'Acme', criticality: 'critical', providerType: 'c
 beforeEach(() => {
   vi.clearAllMocks();
   process.env.EXIT_ENRICHMENTS_ENABLED = 'true';
+  can.mockResolvedValue(true); // default: caller holds the checker capability (risk:accept)
 });
 afterEach(() => {
   delete process.env.EXIT_ENRICHMENTS_ENABLED;
@@ -129,6 +132,25 @@ describe('exit-strategy.controller', () => {
     const res = mkRes();
     await rejectArtefact(req({ params: { id: 'a1' } }), res, vi.fn());
     expect(res.status).toHaveBeenCalledWith(409);
+    expect(repo.setDecision).not.toHaveBeenCalled();
+  });
+
+  // SoD regression (E2E finding) — a maker without the checker capability cannot decide an artefact.
+  it('approve: 403 when the caller lacks the risk-acceptance capability (a maker)', async () => {
+    repo.getById.mockResolvedValueOnce({ id: 'a1', status: 'draft', createdBy: 'analyst-x' });
+    can.mockResolvedValueOnce(false);
+    const res = mkRes();
+    await approveArtefact(req({ params: { id: 'a1' } }), res, vi.fn());
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(repo.setDecision).not.toHaveBeenCalled();
+  });
+
+  // SoD regression — even a checker cannot sign off the artefact they themselves drafted (maker ≠ checker).
+  it('approve: 403 when the drafter tries to decide their own artefact', async () => {
+    repo.getById.mockResolvedValueOnce({ id: 'a1', status: 'draft', createdBy: 'u1' });
+    const res = mkRes();
+    await approveArtefact(req({ params: { id: 'a1' }, user: { organizationId: 'org1', userId: 'u1' } }), res, vi.fn());
+    expect(res.status).toHaveBeenCalledWith(403);
     expect(repo.setDecision).not.toHaveBeenCalled();
   });
 });

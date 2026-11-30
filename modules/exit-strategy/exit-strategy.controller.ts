@@ -4,6 +4,7 @@ import { exitArtefactRepository, substituteProviderRepository } from '../../repo
 import { matchAlternativeProviders } from '../../services/exitStrategy/providerMatching.js';
 import { generateExitBlueprint } from '../../services/exitStrategy/exitBlueprint.js';
 import { modelReintegration } from '../../services/exitStrategy/reintegration.js';
+import { can } from '../../services/security/can.js';
 import type { ArrangementContext, ExitArtefactType } from '../../services/exitStrategy/types.js';
 
 // Dynamic exit strategy (RTV-99/100/101/102) — ORG-scoped. For a CIF (critical/important) arrangement,
@@ -122,6 +123,24 @@ export const getArtefact = catchAsync(async (req: Request, res: Response) => {
   sendSuccess(res, 200, 'Exit artefact', { artefact });
 });
 
+// RBAC + SoD (maker ≠ checker) for an exit-artefact decision → the 403 message, or null when permitted.
+// The exit plan is a management-body acceptance, so deciding it needs the CHECKER capability `risk:accept`
+// (ict_risk_officer / group_risk), NEVER the analyst/maker who drafted it; and the drafter cannot sign off
+// their own artefact. Mirrors the finding-gate SoD (approvalService.assertCanDecide).
+async function decisionDenial(
+  user: Request['user'],
+  artefact: { createdBy?: string | null },
+  organizationId: string
+): Promise<string | null> {
+  if (!(await can(user, 'risk:accept', { organizationId }))) {
+    return 'You are not authorised to decide an exit artefact (requires the risk-acceptance role)';
+  }
+  if (user?.userId && artefact.createdBy && user.userId === artefact.createdBy) {
+    return 'The drafter of an exit artefact cannot approve or reject it (separation of duties)';
+  }
+  return null;
+}
+
 const decide = (status: 'approved' | 'rejected', label: string) =>
   catchAsync(async (req: Request, res: Response) => {
     const organizationId = requireOrg(req, res);
@@ -129,6 +148,8 @@ const decide = (status: 'approved' | 'rejected', label: string) =>
     const artefact = await exitArtefactRepository.getById(organizationId, String(req.params.id));
     if (!artefact) return sendError(res, 404, 'Exit artefact not found');
     if (artefact.status !== 'draft') return sendError(res, 409, `Exit artefact already ${artefact.status}`);
+    const denial = await decisionDenial(req.user, artefact, organizationId);
+    if (denial) return sendError(res, 403, denial);
     const decisionNote = typeof req.body?.note === 'string' ? req.body.note : undefined;
     const updated = await exitArtefactRepository.setDecision(organizationId, artefact.id, {
       status,
