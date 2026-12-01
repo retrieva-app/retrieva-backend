@@ -49,8 +49,14 @@ on the linked `workspace`, which is what the reconciliation engine reads). Same 
 `docker-compose.shared.yml` runs the backend web process only; BullMQ-queued jobs (register-completeness
 audit, evidence-staleness reminders) sat `queued` forever. **FIXED for the E2E** by starting
 `npm run workers` in the backend container; completeness then ran (`succeeded`, 9 findings incl. the
-gap-1 `contract_expiry` driven by the arrangement's own contract end). **Permanent fix:** add a `worker`
-service to the shared compose (same image, `command: npm run workers`).
+gap-1 `contract_expiry` driven by the arrangement's own contract end). **PERMANENT FIX SHIPPED:** a
+`worker` service (backend image, `command: npm run workers`, backend env via YAML alias) is now part of
+`docker-compose.shared.yml`, so the async tier (completeness audits, evidence-staleness reminders,
+surveillance signals) runs with the stack. Gotcha found while finishing it: the backend image bakes an
+HTTP healthcheck (`GET :3007/health`) and a worker serves no HTTP → the probe failed → a **false
+"unhealthy"** even though jobs processed fine; fixed with `healthcheck: {disable: true}` on the worker
+service (liveness = "the BullMQ consumer is up", covered by `restart: unless-stopped`). Verified: worker
+"Up" (no health suffix), Completeness + Surveillance workers started, Redis ready.
 
 ## Positive results (working E2E)
 - **Completeness audit:** 9 findings (contract_expiry [gap-1 end date], inconsistent_flag [CIF], missing/
