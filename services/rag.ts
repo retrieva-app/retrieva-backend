@@ -654,8 +654,20 @@ class RAGService {
     return finalResult;
   }
 
-  async _handleCacheHit(cached: any, requestId: any, workspaceId: any = null) {
-    this.logger.info('Returning cached answer', { service: 'rag', requestId, workspaceId });
+  async _handleCacheHit({ cached, requestId, conversationId, question, emit, onEvent }: any) {
+    this.logger.info('Returning cached answer', { service: 'rag', requestId, conversationId });
+    // Persist the turn even on a cache hit, so a repeated question in a FRESH conversation still records
+    // its Q&A (cross-conversation org-wide hits would otherwise leave the new conversation empty on
+    // reload). Best-effort — a persistence hiccup must not deny the user the cached answer.
+    try {
+      await this._saveMessages(conversationId, question, cached.answer, { sources: cached.sources || [] });
+    } catch (e: any) {
+      this.logger.warn('Cache-hit message persist failed (non-fatal)', { service: 'rag', error: e.message });
+    }
+    if (onEvent) {
+      this._emitCachedAnswer(cached, emit);
+      emit('saved', { conversationId });
+    }
     return cached;
   }
 
@@ -1505,10 +1517,7 @@ class RAGService {
       authorizedWorkspaceIds,
     });
     if (cached) {
-      if (onEvent) {
-        this._emitCachedAnswer(cached, emit);
-      }
-      return this._handleCacheHit(cached, requestId, cacheTenantKey);
+      return this._handleCacheHit({ cached, requestId, conversationId, question, emit, onEvent });
     }
 
     emit('status', { message: 'Retrieving context...', queryId: requestId });
