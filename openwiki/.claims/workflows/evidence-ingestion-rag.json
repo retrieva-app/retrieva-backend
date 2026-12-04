@@ -1,8 +1,8 @@
 {
   "page": "workflows/evidence-ingestion-rag.md",
   "okf_version": "0.2",
-  "recordedCommit": "59b4519",
-  "recordedAt": "2026-11-30",
+  "recordedCommit": "24f86b0",
+  "recordedAt": "2026-12-04",
   "claims": [
     {
       "id": "evidence.indra-ocr",

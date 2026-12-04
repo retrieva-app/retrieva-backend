@@ -33,8 +33,15 @@ and what invariants it must not break — *before* grepping 611 files.
    `minicloud-gitops`. Don't blur them.
 3. **Ground material claims** in `repo://<path>`; prefer the authoritative file over prose.
 
-## When regenerating
+## Maintenance (hand-maintained)
+
+This wiki is **hand-maintained** — edit the pages directly, then re-ground with
+`python3 openwiki/.claims/claims.py generate`. The upstream `openwiki` CLI's scheduled
+page-regeneration (`openwiki code --update`) was **retired**: its bundled claims brain is incompatible
+with this wiki's git-blob grounding (it validates `.claims/` against its own `schemaVersion`/`resource`/
+`version` schema and aborts on our `path`/`blob`/`note` sidecars). Grounding + drift detection stay with
+`claims.py` (`generate`/`check`) and the `openwiki-claims.yml` CI signal.
 
 - Keep front matter `type`/`title`/`description`/`tags`; bump `generated.at` on body change.
 - Re-verify a page when its cited sources change (esp. `db/schema/*`, `services/orchestrator/*`,
-  `services/security/*`, `config/*`).
+  `services/security/*`, `config/*`), then run `claims.py generate` to re-record the blob SHAs.

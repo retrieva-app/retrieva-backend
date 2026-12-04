@@ -112,6 +112,16 @@ CLAIMS = [
     ("testing.pg17-floor", "operations/testing.md",
      "Integration tests run a real Postgres via a testcontainer pinned to postgres:17-alpine, and the plumbing test asserts an engine floor of >= 17.",
      [("tests/integrationtest/pgSetup.js", "testcontainer image"), ("tests/integrationtest/db.integration.test.js", ">=17 assertion")]),
+
+    ("copilot.org-wide-scope", "workflows/copilot-qa.md",
+     "The conversational copilot is org-wide by default: a conversation with no pinned workspace retrieves across the caller's entity-narrowed workspace set (a should-OR filter); a pinned conversation uses the single-workspace filter.",
+     [("services/rag.ts", "_resolveRetrievalScope"), ("services/rag/queryRetrieval.ts", "buildQdrantFilter should-OR")]),
+    ("copilot.live-register-source", "workflows/copilot-qa.md",
+     "A compact, entity-scoped live snapshot of the Register of Information is injected as a synthetic numbered source (Source 1), so the copilot answers about the org's own state (counts/overdue/concentration) with cited, judge-verifiable facts.",
+     [("services/rag/workflowContext.ts", "buildWorkflowContext"), ("services/rag.ts", "_buildWorkflowSourceDoc")]),
+    ("copilot.judge-and-persist", "workflows/copilot-qa.md",
+     "The LLM judge verifies grounding against the sources' CONTENT (not just titles), and the assistant turn is persisted WITH its sources so citations survive a refetch/reload.",
+     [("services/rag/llmJudge.ts", "formatSourcesForJudge uses context"), ("repositories/drizzle/MessageRepository.ts", "addMessagePair persists sources")]),
 ]
 
 

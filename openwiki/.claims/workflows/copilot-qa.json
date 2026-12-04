@@ -1,0 +1,56 @@
+{
+  "page": "workflows/copilot-qa.md",
+  "okf_version": "0.2",
+  "recordedCommit": "24f86b0",
+  "recordedAt": "2026-12-04",
+  "claims": [
+    {
+      "id": "copilot.org-wide-scope",
+      "statement": "The conversational copilot is org-wide by default: a conversation with no pinned workspace retrieves across the caller's entity-narrowed workspace set (a should-OR filter); a pinned conversation uses the single-workspace filter.",
+      "evidence": [
+        {
+          "path": "services/rag.ts",
+          "blob": "8e2f9d257db7",
+          "note": "_resolveRetrievalScope"
+        },
+        {
+          "path": "services/rag/queryRetrieval.ts",
+          "blob": "33ff01cfd9c3",
+          "note": "buildQdrantFilter should-OR"
+        }
+      ]
+    },
+    {
+      "id": "copilot.live-register-source",
+      "statement": "A compact, entity-scoped live snapshot of the Register of Information is injected as a synthetic numbered source (Source 1), so the copilot answers about the org's own state (counts/overdue/concentration) with cited, judge-verifiable facts.",
+      "evidence": [
+        {
+          "path": "services/rag/workflowContext.ts",
+          "blob": "d8d11262a7be",
+          "note": "buildWorkflowContext"
+        },
+        {
+          "path": "services/rag.ts",
+          "blob": "8e2f9d257db7",
+          "note": "_buildWorkflowSourceDoc"
+        }
+      ]
+    },
+    {
+      "id": "copilot.judge-and-persist",
+      "statement": "The LLM judge verifies grounding against the sources' CONTENT (not just titles), and the assistant turn is persisted WITH its sources so citations survive a refetch/reload.",
+      "evidence": [
+        {
+          "path": "services/rag/llmJudge.ts",
+          "blob": "7d05d57775c2",
+          "note": "formatSourcesForJudge uses context"
+        },
+        {
+          "path": "repositories/drizzle/MessageRepository.ts",
+          "blob": "726ded2c5041",
+          "note": "addMessagePair persists sources"
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,18 @@
 
 Reserved OKF scaffolding (not a concept). Newest first.
 
+## 2026-12-04 — retire the openwiki CLI auto-refresh (hand-maintained + claims.py)
+
+- Removed `.github/workflows/openwiki-update.yml` (scheduled `openwiki code --update`). The upstream
+  `openwiki` CLI (0.9.0) aborts on this wiki: its native claims brain validates `.claims/` against its
+  own schema (`schemaVersion`/`pageVersion: sha256`/`evidence:[{resource,version}]`) and rejects our
+  git-blob format (`{page, recordedCommit, evidence:[{path,blob,note}]}`). The two grounding mechanisms
+  are different (git-blob drift vs the CLI's resolver versions) and can't share a sidecar; there's no
+  CLI toggle to skip its claims brain.
+- Resolution: the wiki is **hand-maintained**; grounding + drift detection stay with `claims.py`
+  (`generate`/`check`) + the `openwiki-claims.yml` CI signal (both kept). Update pages by editing +
+  `claims.py generate`.
+
 ## 2026-12-04 — DORA Copilot page (org-wide + live-register grounding)
 
 - Added [[workflows/copilot-qa]] — the conversational copilot (`askWithConversation`): org-wide by
