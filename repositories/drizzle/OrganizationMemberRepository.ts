@@ -84,14 +84,23 @@ export class OrganizationMemberRepository extends BaseDrizzleRepository {
     role: string;
     invitedBy: string;
     invitedDomainRole?: string | null;
+    invitedLegalEntityId?: string | null;
   }) {
-    const { organizationId, email, role, invitedBy, invitedDomainRole = null } = opts;
+    const {
+      organizationId,
+      email,
+      role,
+      invitedBy,
+      invitedDomainRole = null,
+      invitedLegalEntityId = null,
+    } = opts;
     const rawToken = generateToken(32);
     const values = {
       organizationId,
       email: String(email).toLowerCase(),
       role,
       invitedDomainRole, // RTV-59 AC-2 — elevated domain role carried to acceptance
+      invitedLegalEntityId, // optional PERIMETER carried to acceptance (narrows to one legal entity)
       invitedBy,
       status: 'pending',
       inviteTokenHash: sha256(rawToken),
@@ -105,6 +114,7 @@ export class OrganizationMemberRepository extends BaseDrizzleRepository {
         set: {
           role: values.role,
           invitedDomainRole: values.invitedDomainRole,
+          invitedLegalEntityId: values.invitedLegalEntityId,
           invitedBy: values.invitedBy,
           status: 'pending',
           inviteTokenHash: values.inviteTokenHash,

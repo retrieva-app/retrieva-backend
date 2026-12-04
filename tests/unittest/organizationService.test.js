@@ -23,6 +23,9 @@ function makeService(overrides = {}) {
     assign: vi.fn().mockResolvedValue([{ id: 'ra-1' }]),
     findByScope: vi.fn().mockResolvedValue([]),
   };
+  const legalEntityRepo = {
+    listByOrg: vi.fn().mockResolvedValue([]),
+  };
   const memberRepo = {
     findActiveByUserId: vi.fn().mockResolvedValue(null), // not already in an org
     create: vi.fn().mockResolvedValue({ id: 'member-1', organizationId: ORG_ID }),
@@ -46,6 +49,7 @@ function makeService(overrides = {}) {
     memberRepo,
     userRepo,
     roleAssignmentRepo,
+    legalEntityRepo,
     setupOrgBilling,
     emailService: { sendOrganizationInvitation: vi.fn().mockResolvedValue(undefined) },
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -154,18 +158,21 @@ describe('OrganizationService — RTV-49 Mongo-ism fixes (retrieva-backend#10)',
       { id: 'm3', userId: null, user: null }, // pending invite — no user yet
     ]);
     svc.roleAssignmentRepo.findByScope.mockResolvedValue([
-      { userId: 'u1', role: 'entity_admin' },
-      { userId: 'u1', role: 'ict_risk_officer' },
-      { userId: 'u2', role: 'analyst' },
+      { userId: 'u1', role: 'entity_admin', scopeType: 'entity', scopeId: ORG_ID },
+      { userId: 'u1', role: 'ict_risk_officer', scopeType: 'entity', scopeId: ORG_ID },
+      { userId: 'u2', role: 'analyst', scopeType: 'entity', scopeId: ORG_ID },
     ]);
 
     const members = await svc.getMembers('user-1');
     expect(svc.roleAssignmentRepo.findByScope).toHaveBeenCalledWith('entity', ORG_ID);
+    // each role now carries its perimeter (scopeType/scopeId + resolved entity name, null for org-wide)
     expect(members.find((m) => m.id === 'm1').domainRoles).toEqual([
-      'entity_admin',
-      'ict_risk_officer',
+      { role: 'entity_admin', scopeType: 'entity', scopeId: ORG_ID, legalEntityName: null },
+      { role: 'ict_risk_officer', scopeType: 'entity', scopeId: ORG_ID, legalEntityName: null },
     ]);
-    expect(members.find((m) => m.id === 'm2').domainRoles).toEqual(['analyst']);
+    expect(members.find((m) => m.id === 'm2').domainRoles).toEqual([
+      { role: 'analyst', scopeType: 'entity', scopeId: ORG_ID, legalEntityName: null },
+    ]);
     expect(members.find((m) => m.id === 'm3').domainRoles).toEqual([]);
   });
 

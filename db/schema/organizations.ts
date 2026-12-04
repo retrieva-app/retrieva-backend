@@ -16,6 +16,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { orgPlanStatusEnum, orgMemberRoleEnum, memberStatusEnum } from './enums.js';
 import { users } from './users.js';
+import { legalEntities } from './legalEntities.js';
 
 export const organizations = pgTable(
   'organizations',
@@ -65,6 +66,14 @@ export const organizationMembers = pgTable(
     // legal / dpo); on accept it becomes a role_assignment alongside the base role mapped from
     // `role`. Nullable text (validated against ASSIGNABLE_ROLES in the service, not an enum FK).
     invitedDomainRole: text('invited_domain_role'),
+    // Optional PERIMETER the invite carries — narrows every role provisioned for this member on
+    // accept/register to a single legal entity (scopeType 'legal_entity'). Null = org/group-wide
+    // (scopeType 'entity'). Mirrors the post-join roleProvisioningService perimeter at INVITE time.
+    // Lazy `() =>` ref: legal_entities ↔ organizations is a circular import, resolved like users.
+    invitedLegalEntityId: uuid('invited_legal_entity_id').references(
+      (): AnyPgColumn => legalEntities.id,
+      { onDelete: 'set null' }
+    ),
     status: memberStatusEnum('status').notNull().default('pending'),
     inviteTokenHash: text('invite_token_hash'),
     inviteTokenExpires: timestamp('invite_token_expires', { withTimezone: true }),

@@ -1,0 +1,2 @@
+ALTER TABLE "organization_members" ADD COLUMN "invited_legal_entity_id" uuid;--> statement-breakpoint
+ALTER TABLE "organization_members" ADD CONSTRAINT "organization_members_invited_legal_entity_id_legal_entities_id_fk" FOREIGN KEY ("invited_legal_entity_id") REFERENCES "public"."legal_entities"("id") ON DELETE set null ON UPDATE no action;

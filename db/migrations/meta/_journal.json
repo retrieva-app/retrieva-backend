@@ -288,6 +288,13 @@
       "when": 1795978925301,
       "tag": "0040_provider_country",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796364490444,
+      "tag": "0041_mean_elektra",
+      "breakpoints": true
     }
   ]
 }

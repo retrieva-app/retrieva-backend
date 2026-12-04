@@ -559,6 +559,8 @@ export const inviteOrgMemberSchema = z
     role: z.enum(['org_admin', 'analyst', 'viewer']).default('analyst'),
     // RTV-59 AC-2 — optional ELEVATED domain role granted on accept (e.g. ict_risk_officer / legal).
     domainRole: z.enum(ASSIGNABLE_ROLE_VALUES).optional(),
+    // Optional PERIMETER — scope the invitee to a single legal entity at invite time (else org-wide).
+    legalEntityId: z.string().uuid('Invalid legal entity id').optional(),
   })
   .strict();
 

@@ -58,14 +58,14 @@ const MBR_OID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 
 const mockOrg = {
   id: ORG_OID,
-  name: 'HDI Global SE',
+  name: 'Acme Financial SE',
   industry: 'insurance',
   country: 'Germany',
 };
 
 const mockUser = {
   _id: USER_OID,
-  email: 'alice@hdi.de',
+  email: 'alice@acme.de',
   name: 'Alice',
 };
 
@@ -73,7 +73,7 @@ const mockActiveMembership = {
   _id: MBR_OID,
   organizationId: ORG_OID,
   userId: USER_OID,
-  email: 'alice@hdi.de',
+  email: 'alice@acme.de',
   role: 'org_admin',
   status: 'active',
   joinedAt: new Date(),
@@ -122,6 +122,12 @@ vi.mock('../../repositories/drizzle/RoleAssignmentRepository.js', () => ({
     findByScope: vi.fn().mockResolvedValue([]),
     findByUser: vi.fn().mockResolvedValue([]),
     revoke: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+vi.mock('../../repositories/drizzle/LegalEntityRepository.js', () => ({
+  legalEntityRepository: {
+    listByOrg: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -174,7 +180,7 @@ function makeCtx(body = {}, params = {}, query = {}) {
     json: vi.fn().mockReturnThis(),
   };
   const req = {
-    user: { userId: USER_OID.toString(), email: 'alice@hdi.de', name: 'Alice' },
+    user: { userId: USER_OID.toString(), email: 'alice@acme.de', name: 'Alice' },
     body,
     params,
     query,
@@ -196,7 +202,7 @@ describe('createOrganization', () => {
 
   it('returns 409 when user already belongs to an org', async () => {
     OrganizationMember.findActiveByUserId.mockResolvedValue(mockActiveMembership);
-    const { req, res, next } = makeCtx({ name: 'HDI Global SE' });
+    const { req, res, next } = makeCtx({ name: 'Acme Financial SE' });
     await createOrganization(req, res, next);
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }));
   });
@@ -209,14 +215,14 @@ describe('createOrganization', () => {
     User.updateById.mockResolvedValue({});
 
     const { req, res, next } = makeCtx({
-      name: 'HDI Global SE',
+      name: 'Acme Financial SE',
       industry: 'insurance',
       country: 'Germany',
     });
     await createOrganization(req, res, next);
 
     expect(Organization.create).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'HDI Global SE', industry: 'insurance' })
+      expect.objectContaining({ name: 'Acme Financial SE', industry: 'insurance' })
     );
     expect(OrganizationMember.create).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'org_admin', status: 'active' })
@@ -232,11 +238,11 @@ describe('createOrganization', () => {
     OrganizationMember.create.mockResolvedValue({});
     User.updateById.mockResolvedValue({});
 
-    const { req, res, next } = makeCtx({ name: 'HDI Global SE' });
+    const { req, res, next } = makeCtx({ name: 'Acme Financial SE' });
     await createOrganization(req, res, next);
 
     const body = res.json.mock.calls[0][0];
-    expect(body.data.organization.name).toBe('HDI Global SE');
+    expect(body.data.organization.name).toBe('Acme Financial SE');
   });
 });
 
@@ -256,13 +262,13 @@ describe('getMyOrganization', () => {
 
   it('returns org details and role when membership exists', async () => {
     OrganizationMember.findActiveByUserId.mockResolvedValue(mockActiveMembership);
-    Organization.findById.mockResolvedValue({ id: ORG_OID, name: 'HDI', industry: 'insurance' });
+    Organization.findById.mockResolvedValue({ id: ORG_OID, name: 'Acme', industry: 'insurance' });
 
     const { req, res, next } = makeCtx();
     await getMyOrganization(req, res, next);
     const body = res.json.mock.calls[0][0];
     expect(Organization.findById).toHaveBeenCalledWith(ORG_OID);
-    expect(body.data.organization.name).toBe('HDI');
+    expect(body.data.organization.name).toBe('Acme');
     expect(body.data.role).toBe('org_admin');
   });
 });
@@ -279,14 +285,14 @@ describe('inviteMember', () => {
   });
 
   it('returns 400 for invalid role', async () => {
-    const { req, res, next } = makeCtx({ email: 'bob@hdi.de', role: 'superuser' });
+    const { req, res, next } = makeCtx({ email: 'bob@acme.de', role: 'superuser' });
     await inviteMember(req, res, next);
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
   });
 
   it('returns 403 when caller is not an org member', async () => {
     OrganizationMember.findActiveByUserId.mockResolvedValue(null);
-    const { req, res, next } = makeCtx({ email: 'bob@hdi.de', role: 'analyst' });
+    const { req, res, next } = makeCtx({ email: 'bob@acme.de', role: 'analyst' });
     await inviteMember(req, res, next);
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
@@ -296,7 +302,7 @@ describe('inviteMember', () => {
       ...mockActiveMembership,
       role: 'analyst',
     });
-    const { req, res, next } = makeCtx({ email: 'bob@hdi.de', role: 'viewer' });
+    const { req, res, next } = makeCtx({ email: 'bob@acme.de', role: 'viewer' });
     await inviteMember(req, res, next);
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
@@ -304,17 +310,17 @@ describe('inviteMember', () => {
   it('returns 409 when email is already an active member', async () => {
     OrganizationMember.findActiveByUserId.mockResolvedValue(mockActiveMembership);
     OrganizationMember.findActiveByOrgAndEmail.mockResolvedValue({
-      email: 'bob@hdi.de',
+      email: 'bob@acme.de',
       status: 'active',
     });
 
-    const { req, res, next } = makeCtx({ email: 'bob@hdi.de', role: 'analyst' });
+    const { req, res, next } = makeCtx({ email: 'bob@acme.de', role: 'analyst' });
     await inviteMember(req, res, next);
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }));
   });
 
   it('creates invite and returns 201', async () => {
-    const newMember = { id: MBR_OID, email: 'bob@hdi.de', role: 'analyst', status: 'pending' };
+    const newMember = { id: MBR_OID, email: 'bob@acme.de', role: 'analyst', status: 'pending' };
 
     OrganizationMember.findActiveByUserId.mockResolvedValue(mockActiveMembership);
     OrganizationMember.findActiveByOrgAndEmail.mockResolvedValue(null);
@@ -323,14 +329,14 @@ describe('inviteMember', () => {
     Organization.findById.mockResolvedValue(mockOrg);
     User.findById.mockResolvedValue(mockUser);
 
-    const { req, res, next } = makeCtx({ email: 'bob@hdi.de', role: 'analyst' });
+    const { req, res, next } = makeCtx({ email: 'bob@acme.de', role: 'analyst' });
     await inviteMember(req, res, next);
 
     expect(OrganizationMember.createInvite).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(201);
 
     const body = res.json.mock.calls[0][0];
-    expect(body.data.member.email).toBe('bob@hdi.de');
+    expect(body.data.member.email).toBe('bob@acme.de');
   });
 });
 
@@ -351,11 +357,11 @@ describe('getMembers', () => {
     OrganizationMember.findByOrganizationWithUser.mockResolvedValue([
       {
         id: MBR_OID,
-        email: 'alice@hdi.de',
+        email: 'alice@acme.de',
         role: 'org_admin',
         status: 'active',
         joinedAt: new Date(),
-        user: { id: USER_OID, name: 'Alice', email: 'alice@hdi.de' },
+        user: { id: USER_OID, name: 'Alice', email: 'alice@acme.de' },
       },
     ]);
 
@@ -364,7 +370,7 @@ describe('getMembers', () => {
 
     const body = res.json.mock.calls[0][0];
     expect(body.data.members).toHaveLength(1);
-    expect(body.data.members[0].email).toBe('alice@hdi.de');
+    expect(body.data.members[0].email).toBe('alice@acme.de');
     expect(body.data.members[0].role).toBe('org_admin');
     expect(body.data.members[0].user.name).toBe('Alice');
   });
@@ -447,7 +453,7 @@ describe('getInviteInfo', () => {
     OrganizationMember.findByToken.mockResolvedValue({
       organizationId: ORG_OID,
       role: 'analyst',
-      email: 'bob@hdi.de',
+      email: 'bob@acme.de',
       invitedBy: USER_OID,
     });
     Organization.findById.mockResolvedValue(mockOrg);
@@ -457,8 +463,8 @@ describe('getInviteInfo', () => {
     await getInviteInfo(req, res, next);
 
     const body = res.json.mock.calls[0][0];
-    expect(body.data.organizationName).toBe('HDI Global SE');
+    expect(body.data.organizationName).toBe('Acme Financial SE');
     expect(body.data.role).toBe('analyst');
-    expect(body.data.email).toBe('bob@hdi.de');
+    expect(body.data.email).toBe('bob@acme.de');
   });
 });

@@ -171,30 +171,23 @@ class OrganizationService {
     }
   }
 
-  async inviteMember(inviterId: string, { email, role = "analyst", domainRole = null }: any) {
-    this.assertValidInvite(email, role, domainRole);
-
-    const callerMembership = await this.memberRepo.findActiveByUserId(inviterId);
-    if (!callerMembership) throw new AppError('You do not belong to an organization', 403);
-    if (callerMembership.role !== 'org_admin') {
-      throw new AppError('Only org admins can invite members', 403);
+  // A supplied invite perimeter must be one of the org's own legal entities (prevents cross-tenant
+  // scoping). No-op when null (org/group-wide). Mirrors roleProvisioningService.resolveScope.
+  async assertLegalEntityInOrg(orgId: string, legalEntityId: string | null) {
+    if (!legalEntityId) return;
+    const entities = await this.legalEntityRepo.listByOrg(orgId);
+    if (!entities.some((e: any) => String(e.id) === String(legalEntityId))) {
+      throw new AppError('Legal entity not found in this organization', 404);
     }
+  }
 
-    const orgId = callerMembership.organizationId;
-
-    const existingActive = await this.memberRepo.findActiveByOrgAndEmail(orgId, email);
-    if (existingActive) {
-      throw new AppError('This user is already an active member', 409);
-    }
-
-    const { member, rawToken } = await this.memberRepo.createInvite({
-      organizationId: orgId,
-      email,
-      role,
-      invitedBy: inviterId,
-      invitedDomainRole: domainRole,
-    });
-
+  // Send the invitation email (best-effort — a mail failure never fails the invite). Resolves the
+  // inviter's display name + org name here so inviteMember stays within the complexity budget.
+  async sendInviteEmail(
+    orgId: string,
+    inviterId: string,
+    { email, role, rawToken }: { email: string; role: string; rawToken: string }
+  ) {
     const org = await this.organizationRepo.findById(orgId);
     const inviter = await this.userRepo.findById(inviterId);
     const inviterName = safeDecrypt(inviter?.name) || inviter?.email || 'A team member';
@@ -213,6 +206,42 @@ class OrganizationService {
           error: err instanceof Error ? err.message : String(err),
         });
       });
+  }
+
+  async inviteMember(
+    inviterId: string,
+    { email, role = 'analyst', domainRole = null, legalEntityId = null }: any
+  ) {
+    this.assertValidInvite(email, role, domainRole);
+
+    const callerMembership = await this.memberRepo.findActiveByUserId(inviterId);
+    if (!callerMembership) throw new AppError('You do not belong to an organization', 403);
+    if (callerMembership.role !== 'org_admin') {
+      throw new AppError('Only org admins can invite members', 403);
+    }
+
+    const orgId = callerMembership.organizationId;
+
+    const existingActive = await this.memberRepo.findActiveByOrgAndEmail(orgId, email);
+    if (existingActive) {
+      throw new AppError('This user is already an active member', 409);
+    }
+
+    // PERIMETER at invite time — a supplied legal entity MUST belong to this org (same guard as
+    // roleProvisioningService.resolveScope), else 404. Stored on the pending row so every role
+    // provisioned on accept/register is narrowed to that entity. Null = org/group-wide.
+    await this.assertLegalEntityInOrg(orgId, legalEntityId);
+
+    const { member, rawToken } = await this.memberRepo.createInvite({
+      organizationId: orgId,
+      email,
+      role,
+      invitedBy: inviterId,
+      invitedDomainRole: domainRole,
+      invitedLegalEntityId: legalEntityId,
+    });
+
+    await this.sendInviteEmail(orgId, inviterId, { email, role, rawToken });
 
     // Mark checklist item — fire and forget, non-critical. updateOnboarding merges the
     // JSONB checklist idempotently, so no "only if false" guard is needed.
@@ -259,6 +288,7 @@ class OrganizationService {
       orgId: member.organizationId,
       memberRole: member.role,
       invitedDomainRole: member.invitedDomainRole,
+      invitedLegalEntityId: member.invitedLegalEntityId,
       via: 'invite-accept',
       roleAssignmentRepo: this.roleAssignmentRepo,
     });
@@ -282,10 +312,11 @@ class OrganizationService {
     // `role` is only the coarse access tier; the DORA workflow role lives in role_assignments). Each
     // role carries its PERIMETER: org/group-wide (scopeType 'entity') OR scoped to one legal entity
     // (scopeType 'legal_entity', enriched with the entity name). Pending invitees have none yet.
-    const [orgAssignments, entities] = await Promise.all([
+    const [orgAssignments, entitiesRaw] = await Promise.all([
       this.roleAssignmentRepo.findByScope('entity', orgId),
       this.legalEntityRepo.listByOrg(orgId),
     ]);
+    const entities = entitiesRaw ?? [];
     const entityNameById = new Map<string, string>(
       entities.map((e: any) => [String(e.id), e.name])
     );

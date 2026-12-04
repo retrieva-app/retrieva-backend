@@ -21,31 +21,38 @@ export const BASE_DOMAIN_ROLE: Record<string, string> = {
  * Grant the DORA domain role_assignments a freshly-joined member should hold: the base role mapped
  * from their org-member role, plus any elevated role the invite carried (`invitedDomainRole`).
  * Idempotent (assign upserts on the unique (user, scope, role)) + audited. Returns the roles granted.
- * Scope is the org treated as the top `entity` scope (mirrors org-create + acceptInvite).
+ *
+ * PERIMETER: when the invite carried an `invitedLegalEntityId`, EVERY role is written at
+ * `legal_entity` scope (scopeId = that entity) → the member is isolated to it (mirrors the
+ * post-join roleProvisioningService perimeter). When null, roles land at the org `entity` scope
+ * (sees all entities) — the unchanged default (mirrors org-create + acceptInvite).
  */
 export async function provisionInviteRoles(opts: {
   userId: string;
   orgId: string;
   memberRole: string;
   invitedDomainRole?: string | null;
+  invitedLegalEntityId?: string | null;
   via: string;
   roleAssignmentRepo?: any;
 }): Promise<string[]> {
   const repo = opts.roleAssignmentRepo || roleAssignmentRepository;
+  const scopeType = opts.invitedLegalEntityId ? ('legal_entity' as const) : ('entity' as const);
+  const scopeId = opts.invitedLegalEntityId || opts.orgId;
   const roles = [...new Set(
     [BASE_DOMAIN_ROLE[opts.memberRole], opts.invitedDomainRole].filter(
       (r): r is string => Boolean(r)
     )
   )];
   for (const role of roles) {
-    await repo.assign({ userId: opts.userId, scopeType: 'entity', scopeId: opts.orgId, role });
+    await repo.assign({ userId: opts.userId, scopeType, scopeId, role });
     await recordAudit({
       organizationId: opts.orgId,
       actor: opts.userId,
       action: 'role.assign',
       targetType: 'user',
       targetId: opts.userId,
-      metadata: { role, scopeType: 'entity', via: opts.via },
+      metadata: { role, scopeType, scopeId, via: opts.via },
     });
   }
   return roles;

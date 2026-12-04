@@ -93,6 +93,7 @@ class AuthService {
             orgId: member.organizationId,
             memberRole: member.role,
             invitedDomainRole: member.invitedDomainRole,
+            invitedLegalEntityId: member.invitedLegalEntityId,
             via: 'register-invite',
           });
         }
