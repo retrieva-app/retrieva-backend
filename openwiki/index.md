@@ -37,7 +37,7 @@ regulatory decision** (see [[concepts/ai-native-hitl]] in the product docs; `rep
 ## Map
 
 - **Architecture** — [[architecture/overview]] · [[architecture/domain-model]] · [[architecture/authorization-model]] · [[architecture/data-layer]]
-- **Workflows** — [[workflows/assessment-pipeline]] · [[workflows/arrangement-lifecycle]] · [[workflows/evidence-ingestion-rag]] · [[workflows/cross-source-reconciliation]] · [[workflows/register-of-information]] · [[workflows/exception-queues]]
+- **Workflows** — [[workflows/copilot-qa]] · [[workflows/assessment-pipeline]] · [[workflows/arrangement-lifecycle]] · [[workflows/evidence-ingestion-rag]] · [[workflows/cross-source-reconciliation]] · [[workflows/register-of-information]] · [[workflows/exception-queues]]
 - **Integrations** — [[integrations/llm-gateway-and-prompts]] · [[integrations/object-storage]] · [[integrations/async-jobs]]
 - **Operations** — [[operations/running-locally]] · [[operations/testing]] · [[operations/api-surface]]
 
