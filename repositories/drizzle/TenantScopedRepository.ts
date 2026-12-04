@@ -12,7 +12,7 @@
 import { and, eq, type SQL } from 'drizzle-orm';
 import type { PgTable, PgColumn } from 'drizzle-orm/pg-core';
 import { BaseDrizzleRepository, type Row, type Where, type FindOpts } from './BaseDrizzleRepository.js';
-import { getCurrentTenantId } from '../../db/tenantContext.js';
+import { getCurrentTenantId, getCurrentOrganizationId } from '../../db/tenantContext.js';
 
 export class TenantScopedRepository extends BaseDrizzleRepository {
   protected tenantKey: string;
@@ -31,9 +31,11 @@ export class TenantScopedRepository extends BaseDrizzleRepository {
     }
   }
 
-  /** Resolve the active tenant; throw (fail-closed) when required and absent. */
+  /** Resolve the active tenant for THIS repo's tenantKey (organizationId → the org tenant,
+   *  else the workspace tenant); throw (fail-closed) when required and absent. */
   protected _tenant(required = true): string | null {
-    const id = getCurrentTenantId();
+    const id =
+      this.tenantKey === 'organizationId' ? getCurrentOrganizationId() : getCurrentTenantId();
     if (!id && required) {
       throw new Error('Tenant context required for this operation');
     }

@@ -4,7 +4,12 @@ vi.mock('../../config/logger.js', () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { setTenantContext, getCurrentTenantId, getCurrentUserId } from '../../db/tenantContext.js';
+import {
+  setTenantContext,
+  getCurrentTenantId,
+  getCurrentUserId,
+  getCurrentOrganizationId,
+} from '../../db/tenantContext.js';
 
 describe('setTenantContext (B2)', () => {
   it('reads the active workspace from the X-Workspace-Id header', () => {
@@ -52,5 +57,25 @@ describe('setTenantContext (B2)', () => {
 
   it('exposes no tenant id outside of a request context', () => {
     expect(getCurrentTenantId()).toBeNull();
+    expect(getCurrentOrganizationId()).toBeNull();
+  });
+
+  // Phase 1b: the org is the conversation tenant — resolved from the authenticated user.
+  it('sets the organization context from req.user.organizationId', () => {
+    const req = { headers: {}, user: { userId: 'u1', organizationId: 'org-1' } };
+    let captured;
+    setTenantContext(req, {}, () => {
+      captured = { org: getCurrentOrganizationId(), user: getCurrentUserId() };
+    });
+    expect(captured).toEqual({ org: 'org-1', user: 'u1' });
+  });
+
+  it('runs an org-wide chat turn (org + user, no workspace) with a null workspace tenant', () => {
+    const req = { headers: {}, user: { userId: 'u1', organizationId: 'org-1' } };
+    let captured;
+    setTenantContext(req, {}, () => {
+      captured = { org: getCurrentOrganizationId(), ws: getCurrentTenantId() };
+    });
+    expect(captured).toEqual({ org: 'org-1', ws: null });
   });
 });

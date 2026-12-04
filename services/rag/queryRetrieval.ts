@@ -410,21 +410,52 @@ function applyTagsFilter(filters: any, ctx: FilterBuildCtx) {
   }
 }
 
-export function buildQdrantFilter(filters: any, workspaceId: string) {
-  // CRITICAL: workspaceId is REQUIRED for multi-tenant isolation
-  if (!workspaceId || typeof workspaceId !== 'string') {
+/**
+ * Retrieval scope — WHICH tenant(s) a query may read. Phase 1 (org-wide DORA
+ * Copilot) generalises the single-workspace tenant key into an org scope:
+ *  - a string → the legacy single-workspace path (back-compat, unchanged).
+ *  - { workspaceIds } → ORG-WIDE: an OR across the caller's org workspace set,
+ *    pre-narrowed to their entity scope at the DB layer (see rag.ts). The set
+ *    may be empty → a default-deny filter that matches no document.
+ */
+export type RetrievalScope = string | { workspaceIds: string[] };
+
+/**
+ * Build the tenant-isolation clause for the given scope.
+ * - single workspace → `{key: metadata.workspaceId, match:{value}}` (one `must`).
+ * - org-wide set → a nested `should` of per-workspace matches wrapped in a single
+ *   `must` entry (Qdrant: a `should` inside `must` is an OR that must hold). An
+ *   empty set yields an OR of nothing → matches no document (default-deny), which
+ *   is the safe outcome for a caller whose entity scope resolves to zero workspaces.
+ * Both forms keep a `metadata.workspaceId` condition that the tenant-isolation
+ * defense layer (services/security/tenantIsolation) recognises as valid.
+ */
+function tenantClauseForScope(scope: RetrievalScope) {
+  if (typeof scope === 'string') {
+    return { key: 'metadata.workspaceId', match: { value: scope } };
+  }
+  const ids = (scope.workspaceIds || []).filter((id) => typeof id === 'string' && id.length > 0);
+  return {
+    should: ids.map((id) => ({ key: 'metadata.workspaceId', match: { value: id } })),
+  };
+}
+
+export function buildQdrantFilter(filters: any, scope: RetrievalScope) {
+  // CRITICAL: a tenant scope is REQUIRED — either a single workspace id (string)
+  // or an org-wide { workspaceIds } set. Anything else is a programming error.
+  const isWorkspace = typeof scope === 'string' && scope.length > 0;
+  const isOrgScope = !!scope && typeof scope === 'object' && Array.isArray((scope as any).workspaceIds);
+  if (!isWorkspace && !isOrgScope) {
     throw new Error('workspaceId is required for vector store queries (multi-tenant isolation)');
   }
 
   const qdrantFilter: { must: any[]; should?: any[] } = { must: [] };
   const errors: string[] = [];
 
-  // ALWAYS add workspaceId filter for tenant isolation
-  // This ensures queries only return documents from the user's workspace
-  qdrantFilter.must.push({
-    key: 'metadata.workspaceId',
-    match: { value: workspaceId },
-  });
+  // ALWAYS add the tenant isolation clause (single workspace, or an OR over the
+  // org's workspace set). This ensures queries only return documents the caller
+  // is allowed to see.
+  qdrantFilter.must.push(tenantClauseForScope(scope));
 
   // Process optional user-provided filters (order preserved from original impl
   // so the `must` array + any joined validation-error message stay identical).

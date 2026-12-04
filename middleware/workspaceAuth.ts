@@ -31,13 +31,18 @@ function toActiveWorkspaces(memberships: any[]) {
     }));
 }
 
+/** The workspace the client named, if any (X-Workspace-Id / body / query). Empty = org-wide request. */
+function namedWorkspaceId(req: Request): string | undefined {
+  const id = req.headers?.['x-workspace-id'] || req.body?.workspaceId || req.query?.workspaceId;
+  return id ? String(id) : undefined;
+}
+
 /**
  * SECURITY (tenant isolation): if the client names a workspace (X-Workspace-Id / body / query), it
  * MUST be one this user belongs to. Returns true when the request is allowed to proceed.
  */
 function requestedWorkspaceAllowed(req: Request, activeWorkspaces: any[], userId: string): boolean {
-  const requestedWorkspaceId =
-    req.headers?.['x-workspace-id'] || req.body?.workspaceId || req.query?.workspaceId;
+  const requestedWorkspaceId = namedWorkspaceId(req);
   if (!requestedWorkspaceId) return true;
   const isMember = activeWorkspaces.some((w: any) => w.workspaceId === String(requestedWorkspaceId));
   if (!isMember) {
@@ -68,6 +73,13 @@ export const requireWorkspaceAccess = async (req: Request, res: Response, next: 
     const memberships = await workspaceMemberRepository.findActiveQueryableWithWorkspace(userId);
 
     if (memberships.length === 0) {
+      // Org-wide DORA Copilot: a member with no vendor workspaces may still query the org-wide
+      // knowledge base + the DORA KB (retrieval is entity-scoped server-side). Only block when a
+      // SPECIFIC workspace was named without access.
+      if (!namedWorkspaceId(req)) {
+        req.authorizedWorkspaces = [];
+        return next();
+      }
       logger.warn('User has no workspace access', {
         service: 'workspace-auth',
         userId,

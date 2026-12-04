@@ -4,6 +4,10 @@ import { catchAsync, sendSuccess, getUserId, parsePagination } from '../utils/in
 import { userCanViewSources } from '../utils/security/sourceVisibility.js';
 import logger from '../config/logger.js';
 
+// Caller's org id (org-wide DORA Copilot scope) as a string, or null when absent.
+const orgIdOf = (req: Request): string | null =>
+  req.user?.organizationId ? String(req.user.organizationId) : null;
+
 /**
  * Create a new conversation
  * POST /api/v1/conversations
@@ -25,6 +29,8 @@ export const createConversation = catchAsync(async (req: Request, res: Response)
     userId,
     title,
     workspaceId,
+    // Org-wide DORA Copilot (Phase 1b): the conversation tenant is the caller's org.
+    organizationId: orgIdOf(req),
     idempotencyKey,
   });
 
@@ -139,6 +145,9 @@ export const askQuestion = catchAsync(async (req: Request, res: Response) => {
     question,
     filters,
     authorizedWorkspaceIds: req.authorizedWorkspaces?.map((w: any) => w.workspaceId) || [],
+    // Org-wide DORA Copilot (Phase 1): used to scope retrieval across the org's
+    // documents when the conversation is not pinned to a single workspace.
+    organizationId: orgIdOf(req),
   });
 
   // B1: honor the workspace canViewSources permission before returning sources.

@@ -26,6 +26,7 @@ export class InputGuardrailError extends AppError {
  * @param {Function} [params.onEvent]      SSE callback: (type, data) => void
  * @param {string} [params.userId]         Requesting user id (tenant scope)
  * @param {string[]} [params.authorizedWorkspaceIds]  Workspaces the user may query
+ * @param {string} [params.organizationId] Caller's org — org-wide scope when the conversation has no workspace
  * @param {string} [params.lang]           UI locale for language-aware citations
  * @param {string} [params.forceIntent]    Optional intent override (accepted; may be a no-op)
  * @param {boolean} [params.useIntentAware]  Enable intent-aware routing
@@ -40,6 +41,7 @@ interface ExecuteRAGParams {
   onEvent?: ((event: any, data?: any) => void) | null;
   userId?: string | null;
   authorizedWorkspaceIds?: string[] | null;
+  organizationId?: string | null;
   lang?: string;
   forceIntent?: string;
   useIntentAware?: boolean;
@@ -52,6 +54,7 @@ export async function executeRAG({
   onEvent = null,
   userId = null,
   authorizedWorkspaceIds = null,
+  organizationId = null,
   lang = 'en',
 }: ExecuteRAGParams) {
   logger.info('Executing RAG query', {
@@ -67,6 +70,7 @@ export async function executeRAG({
     onEvent,
     userId,
     authorizedWorkspaceIds,
+    organizationId,
     lang,
   });
 

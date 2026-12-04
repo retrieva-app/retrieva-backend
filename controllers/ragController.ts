@@ -21,6 +21,9 @@ function buildRagRequest(req: Request): any {
     filters: filters || null,
     userId: req.user?.userId?.toString(),
     authorizedWorkspaceIds: req.authorizedWorkspaces?.map((w: any) => String(w.workspaceId)) || [],
+    // Org-wide DORA Copilot (Phase 1): the caller's org, used to scope retrieval across
+    // all of the org's documents when the conversation is not pinned to a workspace.
+    organizationId: orgIdOf(req),
     forceIntent: forceIntent || null,
     useIntentAware,
     lang,
@@ -28,6 +31,9 @@ function buildRagRequest(req: Request): any {
 }
 
 const workspaceIdOf = (req: Request): any => req.headers?.['x-workspace-id'] || req.body?.workspaceId;
+// Caller's org id (org-wide DORA Copilot scope) as a string, or null when absent.
+const orgIdOf = (req: Request): string | null =>
+  req.user?.organizationId ? String(req.user.organizationId) : null;
 const errMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export const askQuestion = catchAsync(async (req: Request, res: Response) => {

@@ -76,6 +76,7 @@ import { answerFormatter as defaultAnswerFormatter } from './answerFormatter.js'
 import defaultLogger from '../config/logger.js';
 import { messageRepository as defaultMessageRepository } from '../repositories/drizzle/MessageRepository.js';
 import { conversationRepository as defaultConversationRepository } from '../repositories/drizzle/ConversationRepository.js';
+import { workspaceRepository as defaultWorkspaceRepository } from '../repositories/drizzle/WorkspaceRepository.js';
 
 /**
  * @typedef {Object} RAGDependencies
@@ -137,6 +138,7 @@ class RAGService {
   logger: any;
   messageRepo: any;
   conversationRepo: any;
+  workspaceRepo: any;
   retriever: any;
   vectorStore: any;
   rephraseChain: any;
@@ -157,10 +159,13 @@ class RAGService {
     this.cache = dependencies.cache || defaultCache;
     this.answerFormatter = dependencies.answerFormatter || defaultAnswerFormatter;
     this.logger = dependencies.logger || defaultLogger;
+    this._assignRepositories(dependencies.repositories || {});
+  }
 
-    const repos = dependencies.repositories || {};
+  _assignRepositories(repos: Record<string, any>) {
     this.messageRepo = repos.messageRepository || defaultMessageRepository;
     this.conversationRepo = repos.conversationRepository || defaultConversationRepository;
+    this.workspaceRepo = repos.workspaceRepository || defaultWorkspaceRepository;
   }
 
   _initRuntimeState() {
@@ -291,6 +296,62 @@ class RAGService {
   async _resolveQdrantWorkspaceId(workspaceId: any) {
     if (!workspaceId || workspaceId === 'default') return 'default';
     return String(workspaceId);
+  }
+
+  /**
+   * Phase 1 (org-wide DORA Copilot): resolve the retrieval SCOPE for a chat turn.
+   *
+   * - Conversation pinned to a workspace → the single-workspace tenant key (the
+   *   legacy, unchanged path; `{ workspaceId }` → string scope).
+   * - No workspace (org-wide copilot) → an ORG scope `{ workspaceIds }` covering
+   *   all of the caller's org workspaces, PRE-NARROWED to their entity scope.
+   *   The narrowing happens at the DB layer: `workspaceRepository.findByOrganization`
+   *   composes `entityScopeCondition(workspaces.organizationId)`, so a
+   *   legal-entity-scoped user only ever gets back the workspaces of their own
+   *   entity → the OR filter can never reach another entity's documents. Requires
+   *   the request to run inside `setEntityContext` (mounted on the chat routes).
+   *   Falls back to the caller's authorized-workspace set (also membership-bounded)
+   *   when no organizationId is available, and to an empty set otherwise
+   *   (default-deny: vendor retrieval is skipped, DORA KB still answers).
+   *
+   * @returns {Promise<import('./rag/queryRetrieval.js').RetrievalScope>}
+   */
+  async _resolveRetrievalScope({ workspaceId, organizationId, authorizedWorkspaceIds }: any) {
+    if (workspaceId && workspaceId !== 'default') {
+      return String(workspaceId);
+    }
+    const workspaceIds = await this._resolveOrgWorkspaceIds({
+      organizationId,
+      authorizedWorkspaceIds,
+    });
+    return { workspaceIds };
+  }
+
+  /**
+   * Resolve the set of workspace ids an org-wide chat turn may read. Entity
+   * isolation is enforced upstream in `findByOrganization` (see above). Returns a
+   * de-duplicated string array; empty on any resolution failure (default-deny).
+   */
+  async _resolveOrgWorkspaceIds({ organizationId, authorizedWorkspaceIds }: any) {
+    const authorized = (authorizedWorkspaceIds || []).map(String).filter(Boolean);
+    if (!organizationId) return [...new Set(authorized)];
+    try {
+      const orgWorkspaces = await this.workspaceRepo.findByOrganization(String(organizationId));
+      const ids = (orgWorkspaces || []).map((w: any) => String(w.id));
+      // Intersect with the caller's authorized set when we have one — defence in
+      // depth so the org scope can never exceed the user's actual memberships.
+      const scoped = authorized.length
+        ? ids.filter((id: string) => authorized.includes(id))
+        : ids;
+      return [...new Set(scoped)];
+    } catch (error: any) {
+      this.logger.warn('Org workspace resolution failed — falling back to authorized set', {
+        service: 'rag',
+        organizationId,
+        error: error.message,
+      });
+      return [...new Set(authorized)];
+    }
   }
 
   /**
@@ -616,12 +677,12 @@ class RAGService {
    * Build the Qdrant filter with workspace isolation. Rethrows filter-validation
    * failures as a 400 validation error (preserving the original behavior).
    */
-  _buildWorkspaceFilter(filters: any, qdrantWorkspaceId: any) {
+  _buildScopedFilter(filters: any, scope: any) {
     try {
-      const qdrantFilter = buildQdrantFilter(filters, qdrantWorkspaceId);
-      this.logger.info('Applied Qdrant filters with workspace isolation', {
+      const qdrantFilter = buildQdrantFilter(filters, scope);
+      this.logger.info('Applied Qdrant filters with tenant isolation', {
         service: 'rag',
-        workspaceId: qdrantWorkspaceId,
+        scope: typeof scope === 'string' ? scope : `org:${scope.workspaceIds.length}ws`,
         hasUserFilters: !!filters,
         filterConditions: qdrantFilter?.must?.length || 0,
       });
@@ -644,9 +705,16 @@ class RAGService {
    * collections in parallel with allSettled so one collection's failure doesn't
    * take down the other. Returns the vendor + regulation doc arrays.
    */
-  async _fetchCollectionDocs(searchQuery: any, qdrantFilter: any, lang: any, requestId: any) {
+  async _fetchCollectionDocs({ searchQuery, qdrantFilter, skipVendor, lang, requestId }: any) {
+    // Org-wide default-deny: skipVendor means the caller's entity scope resolved to
+    // ZERO workspaces → there are no vendor documents to search, but the DORA KB
+    // still answers (so "ask about DORA Art 28" works with no org documents at all).
+    const vendorSearch = skipVendor
+      ? Promise.resolve([])
+      : this.vectorStore.similaritySearch(searchQuery, 15, qdrantFilter);
+
     const [vendorResult, regulationResult] = await Promise.allSettled([
-      this.vectorStore.similaritySearch(searchQuery, 15, qdrantFilter),
+      vendorSearch,
       this.retrieveRegulationDocs(searchQuery, 5, lang),
     ]);
 
@@ -684,6 +752,8 @@ class RAGService {
     history,
     filters,
     workspaceId,
+    organizationId,
+    authorizedWorkspaceIds,
     lang,
     requestId,
     trace,
@@ -693,24 +763,37 @@ class RAGService {
     const searchQuery = await this._rephraseQuery(question, history);
     rephraseSpan.end({ output: { searchQuery } });
 
-    // Resolve workspace UUID for Qdrant filtering
-    const qdrantWorkspaceId = await this._resolveQdrantWorkspaceId(workspaceId);
+    // Resolve the retrieval scope: a single workspace (legacy) OR — when the
+    // conversation has no workspace — the caller's org workspace set, pre-narrowed
+    // to their entity scope (org-wide DORA Copilot, Phase 1).
+    const scope = await this._resolveRetrievalScope({
+      workspaceId,
+      organizationId,
+      authorizedWorkspaceIds,
+    });
 
-    const qdrantFilter = this._buildWorkspaceFilter(filters, qdrantWorkspaceId);
+    // Org scope with ZERO workspaces → default-deny the vendor search (the DORA KB
+    // still answers). Otherwise build the tenant-isolation filter.
+    const skipVendor =
+      typeof scope === 'object' && Array.isArray(scope.workspaceIds) && scope.workspaceIds.length === 0;
+    const qdrantFilter = skipVendor ? null : this._buildScopedFilter(filters, scope);
+    const scopeLabel =
+      typeof scope === 'string' ? scope : `org:${scope.workspaceIds.length}ws`;
 
     // Direct vector store retrieval — fan out to vendor (workspace-scoped)
     // and regulation (shared compliance_kb) collections in parallel.
     // Issue #206: chat must see DORA article text, not just uploaded vendor docs.
     const searchSpan = retrievalSpan.span({
       name: 'vector-search',
-      input: { searchQuery, qdrantWorkspaceId, collections: ['vendor', 'regulation'] },
+      input: { searchQuery, scope: scopeLabel, collections: ['vendor', 'regulation'] },
     });
-    const { vendorDocs, regulationDocs } = await this._fetchCollectionDocs(
+    const { vendorDocs, regulationDocs } = await this._fetchCollectionDocs({
       searchQuery,
       qdrantFilter,
+      skipVendor,
       lang,
-      requestId
-    );
+      requestId,
+    });
 
     searchSpan.end({
       output: { vendorDocs: vendorDocs.length, regulationDocs: regulationDocs.length },
@@ -1268,6 +1351,7 @@ class RAGService {
       onEvent = null,
       userId = null,
       authorizedWorkspaceIds = null,
+      organizationId = null,
     } = options;
 
     if (!conversationId) {
@@ -1314,7 +1398,16 @@ class RAGService {
       streaming: !!onEvent,
     });
 
-    return { conversationId, workspaceId, requestId, startTime, trace, onEvent };
+    return {
+      conversationId,
+      workspaceId,
+      organizationId,
+      authorizedWorkspaceIds,
+      requestId,
+      startTime,
+      trace,
+      onEvent,
+    };
   }
 
   async askWithConversation(question: any, options: any = {}) {
@@ -1328,8 +1421,15 @@ class RAGService {
     const rawEmit = onEvent || (() => {});
     const emit = this._createValidatedEmit(rawEmit);
 
-    const { conversationId, workspaceId, requestId, startTime, trace } =
-      await this._prepareConversationTurn(question, options, emit);
+    const {
+      conversationId,
+      workspaceId,
+      organizationId,
+      authorizedWorkspaceIds,
+      requestId,
+      startTime,
+      trace,
+    } = await this._prepareConversationTurn(question, options, emit);
 
     // Check cache (SECURITY: workspaceId included for tenant isolation)
     const cached = await this.cache.get(question, workspaceId, conversationId);
@@ -1352,6 +1452,8 @@ class RAGService {
       history,
       filters,
       workspaceId,
+      organizationId,
+      authorizedWorkspaceIds,
       lang: options.lang,
       requestId,
       trace,

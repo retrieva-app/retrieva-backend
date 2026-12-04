@@ -11,6 +11,10 @@ import { AsyncLocalStorage } from 'async_hooks';
 import type { Request, Response, NextFunction } from 'express';
 
 interface TenantStore {
+  // The ORGANIZATION is the primary tenant (Phase 1b) — conversations are org-scoped so an
+  // org-wide chat works. workspaceId remains for the optional workspace-scoped contextual
+  // filtering + the existing X-Workspace-Id path.
+  organizationId?: string;
   workspaceId?: string;
   userId?: string;
 }
@@ -20,6 +24,11 @@ const tenantContext = new AsyncLocalStorage<TenantStore>();
 /** Active workspace/tenant id, or null outside a request. */
 export function getCurrentTenantId(): string | null {
   return tenantContext.getStore()?.workspaceId ?? null;
+}
+
+/** Active organization/tenant id, or null outside a request. */
+export function getCurrentOrganizationId(): string | null {
+  return tenantContext.getStore()?.organizationId ?? null;
 }
 
 /** Active user id, or null. */
@@ -56,9 +65,14 @@ function resolveWorkspaceId(req: Request): string | undefined {
 export function setTenantContext(req: Request, _res: Response, next: NextFunction): void {
   const workspaceId = resolveWorkspaceId(req);
   const userId = req.user?.userId;
+  // Phase 1b: the org is the conversation tenant. Resolved from the authenticated user so
+  // org-scoped repos (ConversationRepository) AND every op with the caller's org.
+  const organizationId = req.user?.organizationId
+    ? String(req.user.organizationId)
+    : undefined;
 
-  if (workspaceId || userId) {
-    tenantContext.run({ workspaceId, userId }, () => next());
+  if (organizationId || workspaceId || userId) {
+    tenantContext.run({ organizationId, workspaceId, userId }, () => next());
   } else {
     next();
   }

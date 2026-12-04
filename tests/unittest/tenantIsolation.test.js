@@ -33,6 +33,40 @@ describe('validateWorkspaceFilter', () => {
     const f = { must: [{ key: 'metadata.workspaceId', match: { value: 123 } }] };
     expect(validateWorkspaceFilter(f).valid).toBe(false);
   });
+
+  // Org-wide DORA Copilot (Phase 1): a must-entry carrying a nested `should` of
+  // workspaceId matches is a valid tenant scope (an OR across the org's workspace set).
+  it('accepts an org-wide nested should of workspaceId matches', () => {
+    const f = {
+      must: [
+        {
+          should: [
+            { key: 'metadata.workspaceId', match: { value: 'ws-1' } },
+            { key: 'metadata.workspaceId', match: { value: 'ws-2' } },
+          ],
+        },
+      ],
+    };
+    expect(validateWorkspaceFilter(f)).toEqual({ valid: true, workspaceId: 'ws-1,ws-2' });
+  });
+
+  it('rejects an org-wide should that smuggles a non-workspace branch', () => {
+    const f = {
+      must: [
+        {
+          should: [
+            { key: 'metadata.workspaceId', match: { value: 'ws-1' } },
+            { key: 'metadata.classification', match: { value: 'public' } },
+          ],
+        },
+      ],
+    };
+    expect(validateWorkspaceFilter(f).valid).toBe(false);
+  });
+
+  it('rejects an empty should (no tenant constraint)', () => {
+    expect(validateWorkspaceFilter({ must: [{ should: [] }] }).valid).toBe(false);
+  });
 });
 
 describe('createWorkspaceScopedFilter', () => {

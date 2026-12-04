@@ -30,6 +30,7 @@ import path from 'path';
 import { v5 as uuidv5 } from 'uuid';
 import { QdrantClient } from '@qdrant/js-client-rest';
 import { OllamaEmbeddings } from '@langchain/ollama';
+import { OpenAIEmbeddings } from '@langchain/openai';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,9 +41,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const QDRANT_URL = process.env.QDRANT_URL || 'http://localhost:6333';
 const QDRANT_API_KEY = process.env.QDRANT_API_KEY;
 export const COMPLIANCE_KB_COLLECTION = 'compliance_kb';
-// Embeddings prefer the dedicated EMBEDDING_OLLAMA_BASE_URL so a self-hosted
+
+// Embedding provider — mirrors backend/config/embeddings.ts so the KB is embedded with the SAME
+// model the app queries with (dimensions MUST match). `openai` routes through the shared LiteLLM
+// gateway → Azure text-embedding-3-small (1536); `ollama` is the legacy self-hosted path (bge-m3,
+// 1024). Default stays ollama so the jury/offline mode is unchanged.
+const EMBEDDING_PROVIDER = (process.env.EMBEDDING_PROVIDER || 'ollama').toLowerCase();
+
+// Ollama (legacy / offline): prefer the dedicated EMBEDDING_OLLAMA_BASE_URL so a self-hosted
 // embedding endpoint can be used while chat goes through Ollama Cloud.
-// Matches the precedence in backend/config/embeddings.js.
 const OLLAMA_BASE_URL =
   process.env.EMBEDDING_OLLAMA_BASE_URL || process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
 const OLLAMA_API_KEY =
@@ -53,8 +60,21 @@ const OLLAMA_API_KEY =
 const OLLAMA_AUTH_HEADERS = OLLAMA_API_KEY
   ? { Authorization: `Bearer ${OLLAMA_API_KEY}` }
   : undefined;
-const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || 'bge-m3:latest';
-const VECTOR_SIZE = 1024; // bge-m3 output dimension
+
+// OpenAI-compatible (LiteLLM gateway → Azure): EMBEDDING_MODEL is a LiteLLM alias (`embed`), so the
+// dimension can't be inferred from the name — it's fixed via EMBEDDING_VECTOR_SIZE (1536) exactly as
+// the compose does for the per-arrangement collections.
+const EMBEDDING_OPENAI_BASE_URL =
+  process.env.EMBEDDING_OPENAI_BASE_URL ||
+  process.env.LITELLM_BASE_URL ||
+  'http://localhost:4000/v1';
+const EMBEDDING_OPENAI_API_KEY =
+  process.env.EMBEDDING_OPENAI_API_KEY || process.env.LITELLM_API_KEY;
+
+const EMBEDDING_MODEL =
+  process.env.EMBEDDING_MODEL || (EMBEDDING_PROVIDER === 'openai' ? 'embed' : 'bge-m3:latest');
+const VECTOR_SIZE =
+  Number(process.env.EMBEDDING_VECTOR_SIZE) || (EMBEDDING_PROVIDER === 'openai' ? 1536 : 1024);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -67,6 +87,13 @@ function getQdrantClient() {
 }
 
 function getEmbeddings() {
+  if (EMBEDDING_PROVIDER === 'openai') {
+    return new OpenAIEmbeddings({
+      model: EMBEDDING_MODEL,
+      apiKey: EMBEDDING_OPENAI_API_KEY,
+      configuration: { baseURL: EMBEDDING_OPENAI_BASE_URL },
+    });
+  }
   return new OllamaEmbeddings({
     model: EMBEDDING_MODEL,
     baseUrl: OLLAMA_BASE_URL,

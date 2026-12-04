@@ -101,6 +101,8 @@ describe('ragController — askQuestion', () => {
       filters: { domain: 'ICT' },
       userId: 'user-123',
       authorizedWorkspaceIds: [],
+      // Org-wide DORA Copilot (Phase 1): caller's org for org-wide retrieval scope.
+      organizationId: null,
       forceIntent: 'compliance',
       useIntentAware: false,
     });

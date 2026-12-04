@@ -30,28 +30,18 @@ class ConversationService {
     this.logger = deps.logger || logger;
   }
 
-  async getUserPrimaryWorkspace(userId: string) {
-    const membership = await this.workspaceMemberRepo.findActiveByUserId(userId);
-    return membership?.workspaceId?.toString() || null;
-  }
-
-  async createConversation({ userId, title, workspaceId, idempotencyKey }: any) {
-    let resolvedWorkspaceId = workspaceId;
-    if (!resolvedWorkspaceId) {
-      resolvedWorkspaceId = await this.getUserPrimaryWorkspace(userId);
-      if (resolvedWorkspaceId) {
-        this.logger.info('Auto-assigned user workspace', {
-          service: 'conversation',
-          userId,
-          workspaceId: resolvedWorkspaceId,
-        });
-      }
-    }
+  async createConversation({ userId, title, workspaceId, organizationId, idempotencyKey }: any) {
+    // Phase 1b: an org-wide DORA Copilot conversation is NOT pinned to a workspace — the
+    // workspace is now an OPTIONAL contextual tag, so we no longer auto-assign the user's
+    // primary workspace. A caller that explicitly names a workspace still gets it tagged.
+    const resolvedWorkspaceId = workspaceId || null;
 
     const values = {
       title: title || 'New Conversation',
       userId,
-      workspaceId: resolvedWorkspaceId || null, // 'default'/absent → NULL (nullable FK)
+      // The conversation tenant key (Phase 1b). Resolved from the authenticated user.
+      organizationId: organizationId || null,
+      workspaceId: resolvedWorkspaceId, // optional contextual tag ('default'/absent → NULL)
     };
 
     if (idempotencyKey) {
@@ -120,7 +110,11 @@ class ConversationService {
     return { conversation, messages: msgs, totalMessages };
   }
 
-  async askQuestion(id: string, userId: string, { question, filters, authorizedWorkspaceIds = null }: any) {
+  async askQuestion(
+    id: string,
+    userId: string,
+    { question, filters, authorizedWorkspaceIds = null, organizationId = null }: any
+  ) {
     if (!question || question.trim().length === 0) {
       throw new AppError('Question is required', 400);
     }
@@ -146,6 +140,7 @@ class ConversationService {
       filters: filters || null,
       userId,
       authorizedWorkspaceIds,
+      organizationId,
     });
   }
 

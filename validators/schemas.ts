@@ -31,7 +31,7 @@ export const askQuestionSchema = z
       .min(1, 'Question cannot be empty')
       .max(2000, 'Question too long (max 2000 characters)')
       .trim(),
-    conversationId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid conversation ID'),
+    conversationId: z.string().uuid('Invalid conversation ID'),
     // workspaceId may arrive in the body (requireWorkspaceAccess also reads it from
     // the X-Workspace-Id header); declare it so .strict() doesn't reject it.
     workspaceId: z.string().max(64).optional(),
@@ -58,7 +58,7 @@ export const askWithConversationSchema = askQuestionSchema;
 export const streamQuestionSchema = z
   .object({
     question: z.string().min(1, 'Question cannot be empty').max(2000, 'Question too long').trim(),
-    conversationId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid conversation ID'),
+    conversationId: z.string().uuid('Invalid conversation ID'),
     // See askQuestionSchema: workspaceId may be sent in the body.
     workspaceId: z.string().max(64).optional(),
     // UI locale (e.g. 'fr', 'en-US') — drives language-aware regulation source links.
@@ -129,7 +129,7 @@ export const askInConversationSchema = z
 export const bulkDeleteConversationsSchema = z
   .object({
     ids: z
-      .array(z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid conversation ID'))
+      .array(z.string().uuid('Invalid conversation ID'))
       .min(1, 'ids array is required')
       .max(100, 'Cannot delete more than 100 conversations at once'),
   })

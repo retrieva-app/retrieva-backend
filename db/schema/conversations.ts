@@ -15,6 +15,7 @@ import { sql } from 'drizzle-orm';
 import { messageRoleEnum } from './enums.js';
 import { users } from './users.js';
 import { workspaces } from './workspaces.js';
+import { organizations } from './organizations.js';
 
 export const conversations = pgTable(
   'conversations',
@@ -24,6 +25,14 @@ export const conversations = pgTable(
     // Was a loose String ('anonymous'); now a nullable FK — auth is required so the
     // legacy anonymous path maps to NULL (RTV-49 mapping).
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    // Org-wide DORA Copilot (Phase 1b): the conversation is now tenant-scoped by the
+    // ORGANIZATION, so an org-wide chat (no pinned workspace) works end-to-end. The
+    // TenantScopedRepository ANDs every read/write with this id.
+    organizationId: uuid('organization_id').references(() => organizations.id, {
+      onDelete: 'cascade',
+    }),
+    // Was the tenant key; now an OPTIONAL contextual tag (nullable) — a conversation may
+    // be pinned to a single workspace, or org-wide (null). No longer the isolation key.
     workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
     messageCount: integer('message_count').notNull().default(0),
@@ -37,6 +46,8 @@ export const conversations = pgTable(
   (t) => [
     index('conversations_user_updated_idx').on(t.userId, t.updatedAt.desc()),
     index('conversations_ws_user_updated_idx').on(t.workspaceId, t.userId, t.updatedAt.desc()),
+    // The org tenant key + the common per-user listing order (Phase 1b).
+    index('conversations_org_user_updated_idx').on(t.organizationId, t.userId, t.updatedAt.desc()),
     // Idempotency: one conversation per (user, workspace, key) — only when key is set.
     uniqueIndex('conversations_idempotency_uniq')
       .on(t.userId, t.workspaceId, t.idempotencyKey)

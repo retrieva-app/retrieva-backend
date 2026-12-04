@@ -16,6 +16,9 @@ interface FilterMatch {
 interface FilterCondition {
   key?: string;
   match?: FilterMatch;
+  // ORG-WIDE (Phase 1): a nested `should` of per-workspace matches — an OR across
+  // the caller's org workspace set — carried as one entry in the top-level `must`.
+  should?: FilterCondition[];
 }
 interface QdrantFilter {
   must?: FilterCondition[];
@@ -54,7 +57,28 @@ function workspaceIdFromCondition(
   return null;
 }
 
-/** Validate that a Qdrant filter includes workspaceId. */
+// ORG-WIDE (Phase 1): a nested `should` is a valid tenant scope iff it is a
+// NON-EMPTY list and EVERY branch is a workspaceId match. Requiring every branch
+// to be a workspaceId prevents an org scope from being widened by smuggling a
+// non-tenant `should` branch; an empty `should` is NOT accepted here (it carries
+// no tenant constraint — the default-deny empty-set case never reaches search
+// because the org path short-circuits on an empty workspace set in rag.ts).
+function workspaceIdsFromShould(should: FilterCondition[] | undefined): string[] | null {
+  if (!Array.isArray(should) || should.length === 0) return null;
+  const ids: string[] = [];
+  for (const branch of should) {
+    const id = workspaceIdFromCondition(branch.key, branch.match);
+    if (!id) return null;
+    ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * Validate that a Qdrant filter is tenant-scoped. Returns the resolved tenant key
+ * — a single workspaceId, or (org-wide) a comma-joined list of the workspace set —
+ * for logging. `valid:false` when no tenant constraint is present.
+ */
 export function validateWorkspaceFilter(
   filter: QdrantFilter | null | undefined
 ): { valid: boolean; workspaceId: string | null } {
@@ -62,12 +86,16 @@ export function validateWorkspaceFilter(
     return { valid: false, workspaceId: null };
   }
 
-  // Check 'must' array for workspaceId filter
+  // Check 'must' array for a workspaceId filter OR a nested org-wide `should` set.
   const mustConditions = filter.must || [];
   for (const condition of mustConditions) {
     const workspaceId = workspaceIdFromCondition(condition.key, condition.match);
     if (workspaceId) {
       return { valid: true, workspaceId };
+    }
+    const orgIds = workspaceIdsFromShould(condition.should);
+    if (orgIds) {
+      return { valid: true, workspaceId: orgIds.join(',') };
     }
   }
 

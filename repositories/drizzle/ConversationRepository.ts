@@ -1,9 +1,10 @@
 /**
- * Drizzle ConversationRepository (RTV-49 pt4). Tenant-scoped (workspaceId) — extends
- * TenantScopedRepository so every read/write is AND-ed with the active workspace and
- * create() stamps it (faithful to the old Mongoose tenantIsolation plugin, which scoped
- * whenever a tenant context was present; now fail-closed). `title` is NOT encrypted, so
- * search is a SQL ILIKE. Additive; not wired yet.
+ * Drizzle ConversationRepository. Tenant-scoped by the ORGANIZATION (Phase 1b) — extends
+ * TenantScopedRepository so every read/write is AND-ed with the active organization and
+ * create() stamps it. This is what lets an org-wide DORA Copilot chat (no pinned
+ * workspace) work end-to-end: the conversation isolation key is the org, while
+ * `workspaceId` becomes an OPTIONAL contextual tag (nullable). `title` is NOT encrypted,
+ * so search is a SQL ILIKE.
  */
 import { and, eq, gte, ilike, sql, desc } from 'drizzle-orm';
 import { TenantScopedRepository } from './TenantScopedRepository.js';
@@ -12,12 +13,19 @@ import { escapeRegExp } from '../../utils/core/escapeRegExp.js';
 
 export class ConversationRepository extends TenantScopedRepository {
   constructor(opts: { db?: unknown } = {}) {
-    super(conversations, { tenantKey: 'workspaceId', ...opts });
+    super(conversations, { tenantKey: 'organizationId', ...opts });
   }
 
-  /** create() (base) stamps workspace_id from context — don't pass it here. */
-  async createConversation({ title, userId }: { title?: string; userId?: string | null } = {}) {
-    return this.create({ title: title || 'New Conversation', userId: userId ?? null });
+  /** create() (base) stamps organization_id from context — don't pass it here. The
+   *  optional workspaceId is a contextual tag (null = org-wide conversation). */
+  async createConversation(
+    { title, userId, workspaceId }: { title?: string; userId?: string | null; workspaceId?: string | null } = {}
+  ) {
+    return this.create({
+      title: title || 'New Conversation',
+      userId: userId ?? null,
+      workspaceId: workspaceId ?? null,
+    });
   }
 
   async findByUser(userId: string, { limit }: { limit?: number } = {}) {
