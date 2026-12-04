@@ -7,12 +7,12 @@
 
 > The Retrieva backend — a Node/ESM Express API providing the evidence-grounded RAG and DORA
 > third-party-risk (TPRM) assessment engine behind [Retrieva](https://github.com/andrelair-platform/retrieva),
-> the RNCP39583 certification product. It runs self-hosted on the ktayl-solution minicloud
-> (k3s) platform, on PostgreSQL + Drizzle, Qdrant, Redis/BullMQ, and LangChain through the
-> LiteLLM gateway, with Langfuse tracing.
+> a real **DORA-compliance product** (fundable SaaS). Runs on PostgreSQL + Drizzle, Qdrant,
+> Redis/BullMQ, and LangChain through the LiteLLM gateway, with Langfuse tracing. Deploy it via the
+> one-command `docker-compose` stack (self-host) or the managed target (Vercel + Fly.io + Neon).
 
 **Frontend repo:** <https://github.com/andrelair-platform/retrieva>
-**Platform docs:** <https://andrelair-platform.github.io/minicloud-platform-docs/>
+**Docs:** <https://andrelair-platform.github.io/retrieva/>
 
 ---
 
@@ -44,14 +44,11 @@ Delivery pipeline for this repo:
               │ build ─▶ ghcr.io/andrelair-platform/retrieva-backend:<sha>
               │ cosign keyless sign + CycloneDX SBOM (main)
               ▼
-        Kargo (minicloud-gitops)  ── git Warehouse ─▶ dev Stage (auto) ─▶ prod Stage (CODEOWNERS)
-              ▼
-        ArgoCD ─▶ retrieva-{dev,prod} (k3s)
+        deploy: docker-compose (self-host)  OR  Fly.io (managed) — same image
 ```
 
-> Registry note: **ghcr.io is the only registry** (dev + prod); Harbor was decommissioned
-> (2026-11-16). Kargo uses a **git Warehouse** (Freight keyed on the commit SHA) because Retrieva is a
-> multi-image product (backend + frontend + crew) promoted together as a product release.
+> Registry note: **ghcr.io is the only registry** (dev + prod); images are SHA-pinned. The backend
+> is released together with the frontend + crew as one product release (one consistent image set).
 
 | Concern | Choice |
 |---|---|
@@ -61,8 +58,8 @@ Delivery pipeline for this repo:
 | Vector store | Qdrant |
 | Queue / cache | Redis + BullMQ |
 | LLM | LangChain via the LiteLLM gateway; Langfuse tracing |
-| Registry | ghcr.io (dev + prod, SHA-pinned) — Harbor decommissioned 2026-11-16 |
-| GitOps | ArgoCD + Kargo (`minicloud-gitops/services/retrieva`) |
+| Registry | ghcr.io (dev + prod, SHA-pinned) |
+| Deployment | `docker-compose` (self-host) · Fly.io / Neon (managed) |
 
 ## Getting Started
 
@@ -76,8 +73,8 @@ npm start                  # node --import ./instrument.js index.js
 docker build -t retrieva-backend .
 ```
 
-Copy `.env.example` → `.env` and fill in local values. Production env is SOPS-encrypted
-(`.env.production.enc`) and delivered in-cluster via ESO/Vault — never committed in plaintext.
+Copy `.env.example` → `.env` and fill in local values. Production secrets are injected from the
+deployment platform's environment / secret store — never committed in plaintext.
 
 ## CI/CD Pipeline
 
@@ -86,13 +83,12 @@ Copy `.env.example` → `.env` and fill in local values. Production env is SOPS-
 - **`release.yml`**: release-please opens/merges release PRs (SemVer from conventional commits).
 - **`bmad-sync.yml`**: syncs backend-scoped BMAD stories to GitHub Issues (Retrieva board #2).
 
-Deployment is GitOps — Kargo promotes the `main` image dev→prod; prod is CODEOWNERS-gated in
-`minicloud-gitops`. Nothing deploys over SSH.
+Deployment uses the CI-built, SHA-pinned GHCR image on either the `docker-compose` self-host path or
+the managed target (Fly.io / Neon). Nothing deploys over SSH.
 
 | Secret | Purpose |
 |---|---|
-| `MINICLOUD_CA_CERT` | baked into the image at build (CA trust) via a `CA_CERT` build-arg |
-| `GITOPS_TOKEN` | `write:packages` PAT (ghcr push where the package is linked to minicloud-gitops) |
+| `GITOPS_TOKEN` | `write:packages` PAT (ghcr push) |
 | `GPG_PRIVATE_KEY` | signed commits / artifacts |
 
 ## DORA capabilities (the TPRM engine)
