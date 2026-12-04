@@ -37,7 +37,7 @@ export const assignRole = catchAsync(async (req: Request, res: Response) => {
     organizationId,
     req.user!.userId,
     req.body.userId,
-    req.body.role
+    { role: req.body.role, legalEntityId: req.body.legalEntityId }
   );
   sendSuccess(res, 201, 'Role assigned', { assignment });
 });
@@ -50,7 +50,7 @@ export const revokeRole = catchAsync(async (req: Request, res: Response) => {
     organizationId,
     req.user!.userId,
     req.body.userId,
-    req.body.role
+    { role: req.body.role, legalEntityId: req.body.legalEntityId }
   );
   sendSuccess(res, 200, 'Role revoked');
 });

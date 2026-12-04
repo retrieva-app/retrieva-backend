@@ -443,6 +443,9 @@ export const assignRoleSchema = z
     role: z.enum(ASSIGNABLE_ROLE_VALUES, {
       message: `role must be one of: ${ASSIGNABLE_ROLE_VALUES.join(', ')}`,
     }),
+    // Optional PERIMETER (RTV scoped-role assignment): when present the role is scoped to a single
+    // legal entity (local isolation); when absent it is an org/group-wide assignment (sees all entities).
+    legalEntityId: z.string().uuid('Invalid legal entity id').optional(),
   })
   .strict();
 

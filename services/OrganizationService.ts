@@ -5,6 +5,7 @@ import { organizationRepository } from '../repositories/index.js';
 import { organizationMemberRepository } from '../repositories/index.js';
 import { userRepository } from '../repositories/index.js';
 import { roleAssignmentRepository } from '../repositories/index.js';
+import { legalEntityRepository } from '../repositories/index.js';
 import { emailService } from './emailService.js';
 import { setupOrgBilling } from './stripeService.js';
 import { recordAudit } from './auditLogService.js';
@@ -19,11 +20,21 @@ const OWNER_DOMAIN_ROLE = 'entity_admin';
 const VALID_ROLES = ['org_admin', 'analyst', 'viewer'];
 const TRIAL_DAYS = 20;
 
+// A member's domain role plus its PERIMETER: 'entity' = org/group-wide (all entities),
+// 'legal_entity' = isolated to one legal entity (name resolved for display).
+interface DomainRoleView {
+  role: string;
+  scopeType: 'entity' | 'legal_entity';
+  scopeId: string;
+  legalEntityName: string | null;
+}
+
 class OrganizationService {
   organizationRepo: any;
   memberRepo: any;
   userRepo: any;
   roleAssignmentRepo: any;
+  legalEntityRepo: any;
   emailService: any;
   setupOrgBilling: any;
   logger: any;
@@ -33,6 +44,7 @@ class OrganizationService {
     this.memberRepo = deps.memberRepo || organizationMemberRepository;
     this.userRepo = deps.userRepo || userRepository;
     this.roleAssignmentRepo = deps.roleAssignmentRepo || roleAssignmentRepository;
+    this.legalEntityRepo = deps.legalEntityRepo || legalEntityRepository;
     this.emailService = deps.emailService || emailService;
     this.setupOrgBilling = deps.setupOrgBilling || setupOrgBilling;
     this.logger = deps.logger || logger;
@@ -266,15 +278,35 @@ class OrganizationService {
     const orgId = callerMembership.organizationId;
     const members = await this.memberRepo.findByOrganizationWithUser(orgId);
 
-    // Attach each member's ACTIVE domain roles in this entity scope so the Team UI can show +
-    // manage them (the org-member `role` is only the coarse access tier; the DORA workflow role
-    // lives in role_assignments). One scope query, mapped by userId — pending invitees have none yet.
-    const assignments = await this.roleAssignmentRepo.findByScope('entity', orgId);
-    const rolesByUser = new Map<string, string[]>();
-    for (const a of assignments) {
+    // Attach each member's ACTIVE domain roles so the Team UI can show + manage them (the org-member
+    // `role` is only the coarse access tier; the DORA workflow role lives in role_assignments). Each
+    // role carries its PERIMETER: org/group-wide (scopeType 'entity') OR scoped to one legal entity
+    // (scopeType 'legal_entity', enriched with the entity name). Pending invitees have none yet.
+    const [orgAssignments, entities] = await Promise.all([
+      this.roleAssignmentRepo.findByScope('entity', orgId),
+      this.legalEntityRepo.listByOrg(orgId),
+    ]);
+    const entityNameById = new Map<string, string>(
+      entities.map((e: any) => [String(e.id), e.name])
+    );
+    // legal_entity assignments scoped to any of this org's legal entities.
+    const entityAssignments = (
+      await Promise.all(
+        entities.map((e: any) => this.roleAssignmentRepo.findByScope('legal_entity', String(e.id)))
+      )
+    ).flat();
+
+    const rolesByUser = new Map<string, DomainRoleView[]>();
+    for (const a of [...orgAssignments, ...entityAssignments]) {
       const key = String(a.userId);
       const list = rolesByUser.get(key) ?? [];
-      list.push(a.role);
+      list.push({
+        role: a.role,
+        scopeType: a.scopeType,
+        scopeId: String(a.scopeId),
+        legalEntityName:
+          a.scopeType === 'legal_entity' ? (entityNameById.get(String(a.scopeId)) ?? null) : null,
+      });
       rolesByUser.set(key, list);
     }
 

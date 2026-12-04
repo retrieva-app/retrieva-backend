@@ -7,7 +7,11 @@
  *
  * @module services/authz/roleProvisioningService
  */
-import { roleAssignmentRepository, userRepository } from '../../repositories/index.js';
+import {
+  roleAssignmentRepository,
+  userRepository,
+  legalEntityRepository,
+} from '../../repositories/index.js';
 import { recordAudit } from '../auditLogService.js';
 import { AppError } from '../../utils/index.js';
 import logger from '../../config/logger.js';
@@ -48,27 +52,65 @@ async function requireMember(organizationId: string, targetUserId: string) {
   return target;
 }
 
-/** A user's active domain roles in this entity scope. */
+type LegalEntityLite = { id: string; name: string };
+
+/**
+ * Resolve the scope for an assignment from the optional PERIMETER choice:
+ *  - no legalEntityId → org/group-wide scope (`entity` + organizationId) — sees all entities.
+ *  - a legalEntityId  → single-entity scope (`legal_entity` + the id) — local isolation.
+ * A supplied legalEntityId MUST belong to this org, else 404 (prevents cross-tenant scoping).
+ */
+async function resolveScope(organizationId: string, legalEntityId?: string) {
+  if (!legalEntityId) {
+    return { scopeType: 'entity' as const, scopeId: organizationId };
+  }
+  const entities = (await legalEntityRepository.listByOrg(organizationId)) as LegalEntityLite[];
+  if (!entities.some((e) => String(e.id) === String(legalEntityId))) {
+    throw new AppError('Legal entity not found in this organization', 404);
+  }
+  return { scopeType: 'legal_entity' as const, scopeId: legalEntityId };
+}
+
+/**
+ * A user's active domain roles visible in this org — both the org/group-wide (`entity`) assignments
+ * and the per-`legal_entity` ones whose scope is one of the org's legal entities. Each row is enriched
+ * with a resolved `legalEntityName` (null for org scope) so the UI can show the perimeter.
+ */
 export async function listRoles(organizationId: string, targetUserId: string) {
   await requireMember(organizationId, targetUserId);
   const rows = (await roleAssignmentRepository.findByUser(targetUserId)) as RoleAssignmentRow[];
-  return rows.filter((r) => r.scopeType === 'entity' && String(r.scopeId) === String(organizationId));
+  const entities = (await legalEntityRepository.listByOrg(organizationId)) as LegalEntityLite[];
+  const nameById = new Map(entities.map((e) => [String(e.id), e.name]));
+
+  return rows
+    .filter(
+      (r) =>
+        (r.scopeType === 'entity' && String(r.scopeId) === String(organizationId)) ||
+        (r.scopeType === 'legal_entity' && nameById.has(String(r.scopeId)))
+    )
+    .map((r) => ({
+      ...r,
+      legalEntityName:
+        r.scopeType === 'legal_entity' ? (nameById.get(String(r.scopeId)) ?? null) : null,
+    }));
 }
 
-/** Grant a domain role (idempotent). Audited. */
+/** Grant a domain role (idempotent). Scoped to the whole org or one legal entity. Audited. */
 export async function assignRole(
   organizationId: string,
   actorId: string,
   targetUserId: string,
-  role: string
+  grant: { role: string; legalEntityId?: string }
 ) {
+  const { role, legalEntityId } = grant;
   assertAssignable(role);
   await requireMember(organizationId, targetUserId);
+  const { scopeType, scopeId } = await resolveScope(organizationId, legalEntityId);
 
   const [assignment] = await roleAssignmentRepository.assign({
     userId: targetUserId,
-    scopeType: 'entity',
-    scopeId: organizationId,
+    scopeType,
+    scopeId,
     role: role as AssignableRole,
   });
 
@@ -78,27 +120,36 @@ export async function assignRole(
     action: 'role.assign',
     targetType: 'user',
     targetId: targetUserId,
-    metadata: { role, scopeType: 'entity', idempotentNoop: !assignment },
+    metadata: { role, scopeType, scopeId, idempotentNoop: !assignment },
   });
-  logger.info('role assigned', { service: 'role-provisioning', organizationId, targetUserId, role });
+  logger.info('role assigned', {
+    service: 'role-provisioning',
+    organizationId,
+    targetUserId,
+    role,
+    scopeType,
+    scopeId,
+  });
 
   return assignment ?? null; // null when the assignment already existed (onConflictDoNothing)
 }
 
-/** Soft-revoke a domain role. Audited. */
+/** Soft-revoke a domain role at the matching scope (org-wide or one legal entity). Audited. */
 export async function revokeRole(
   organizationId: string,
   actorId: string,
   targetUserId: string,
-  role: string
+  grant: { role: string; legalEntityId?: string }
 ) {
+  const { role, legalEntityId } = grant;
   assertAssignable(role);
   await requireMember(organizationId, targetUserId);
+  const { scopeType, scopeId } = await resolveScope(organizationId, legalEntityId);
 
   await roleAssignmentRepository.revoke({
     userId: targetUserId,
-    scopeType: 'entity',
-    scopeId: organizationId,
+    scopeType,
+    scopeId,
     role: role as AssignableRole,
   });
 
@@ -108,9 +159,16 @@ export async function revokeRole(
     action: 'role.revoke',
     targetType: 'user',
     targetId: targetUserId,
-    metadata: { role, scopeType: 'entity' },
+    metadata: { role, scopeType, scopeId },
   });
-  logger.info('role revoked', { service: 'role-provisioning', organizationId, targetUserId, role });
+  logger.info('role revoked', {
+    service: 'role-provisioning',
+    organizationId,
+    targetUserId,
+    role,
+    scopeType,
+    scopeId,
+  });
 }
 
 export const roleProvisioningService = { ASSIGNABLE_ROLES, listRoles, assignRole, revokeRole };
