@@ -5,12 +5,13 @@ description: >
   The org-wide conversational copilot — askWithConversation fans out to the caller's vendor documents,
   the DORA knowledge base, and a live Register-of-Information snapshot (as a cited source), then an LLM
   judge verifies grounding against source content. Distinct from the per-arrangement assessment RAG.
-tags: [copilot, rag, chat, conversation, org-wide, register, grounding, citations]
+tags: [copilot, rag, chat, conversation, org-wide, register, grounding, citations, memory, cache]
 sources:
   - repo://services/rag.ts
   - repo://services/rag/workflowContext.ts
   - repo://services/rag/queryRetrieval.ts
   - repo://services/rag/llmJudge.ts
+  - repo://services/rag/conversationMemory.ts
   - repo://prompts/ragPrompt.ts
 generated: { by: "claude-opus-4-8/openwiki", at: "2026-12-04T00:00:00Z" }
 ---
@@ -66,6 +67,24 @@ overdue?"*, *"which providers are concentration risks?"* with live figures, grou
 - **Source persistence** — the assistant turn is saved **with its `sources`**
   (`addMessagePair(..., { assistantTraceId, sources })`), so citations survive a refetch/reload, not
   just the live SSE stream.
+
+## Memory (rolling summary)
+
+Memory is conversational continuity only — grounding is retrieval, never a memory of past facts (they'd
+go stale). `_loadTurnContext` keeps the most-recent turns verbatim (`budgetRecentWindow`, token-budgeted)
+and `updateConversationSummary` (`repo://services/rag/conversationMemory.ts`) folds OLDER turns into a
+running summary on the conversation row (`conversations.summary`, encrypted; `summary_message_count`
+tracks coverage). It's incremental (summarise only what newly fell out), best-effort (degrade to the
+prior summary), fed as non-citable context, and inherits the conversation's org/user/entity scope — the
+full message log stays intact for audit.
+
+## Caching
+
+Repeated questions hit a Redis response cache (1h), keyed by `question + tenant` where tenant is the
+workspace (pinned) or `org:<org>:<entityScopeHash>` (org-wide — so a different entity scope never shares
+an entry); first-turn questions key cross-conversation. Answers that **cited the live register are not
+cached** (volatile), and a **cache hit still persists the turn** (`_handleCacheHit`). Centralised in
+`_maybeCacheResult` (`repo://services/rag.ts`).
 
 ## Gotchas for agents
 

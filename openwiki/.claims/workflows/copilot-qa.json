@@ -1,7 +1,7 @@
 {
   "page": "workflows/copilot-qa.md",
   "okf_version": "0.2",
-  "recordedCommit": "24f86b0",
+  "recordedCommit": "83f57ab",
   "recordedAt": "2026-12-04",
   "claims": [
     {
@@ -10,7 +10,7 @@
       "evidence": [
         {
           "path": "services/rag.ts",
-          "blob": "8e2f9d257db7",
+          "blob": "f9cc2ecf3f9b",
           "note": "_resolveRetrievalScope"
         },
         {
@@ -31,7 +31,7 @@
         },
         {
           "path": "services/rag.ts",
-          "blob": "8e2f9d257db7",
+          "blob": "f9cc2ecf3f9b",
           "note": "_buildWorkflowSourceDoc"
         }
       ]
@@ -47,8 +47,30 @@
         },
         {
           "path": "repositories/drizzle/MessageRepository.ts",
-          "blob": "726ded2c5041",
+          "blob": "ded30de05e4a",
           "note": "addMessagePair persists sources"
+        }
+      ]
+    },
+    {
+      "id": "copilot.memory-rolling-summary",
+      "statement": "Memory is conversational continuity only: recent turns stay verbatim (token-budgeted) and older turns fold into an encrypted per-conversation running summary (non-citable, best-effort) — grounding stays retrieval, not remembered facts.",
+      "evidence": [
+        {
+          "path": "services/rag/conversationMemory.ts",
+          "blob": "73b0e28dc5d6",
+          "note": "budgetRecentWindow + updateConversationSummary"
+        }
+      ]
+    },
+    {
+      "id": "copilot.response-cache",
+      "statement": "Repeated questions hit a Redis cache keyed by question+tenant (workspace, or org:<org>:<entityScopeHash> for the org-wide copilot); live-register-cited answers are skipped and a cache hit still persists the turn.",
+      "evidence": [
+        {
+          "path": "services/rag.ts",
+          "blob": "f9cc2ecf3f9b",
+          "note": "_maybeCacheResult + _resolveCacheContext"
         }
       ]
     }

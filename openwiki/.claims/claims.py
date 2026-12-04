@@ -122,6 +122,12 @@ CLAIMS = [
     ("copilot.judge-and-persist", "workflows/copilot-qa.md",
      "The LLM judge verifies grounding against the sources' CONTENT (not just titles), and the assistant turn is persisted WITH its sources so citations survive a refetch/reload.",
      [("services/rag/llmJudge.ts", "formatSourcesForJudge uses context"), ("repositories/drizzle/MessageRepository.ts", "addMessagePair persists sources")]),
+    ("copilot.memory-rolling-summary", "workflows/copilot-qa.md",
+     "Memory is conversational continuity only: recent turns stay verbatim (token-budgeted) and older turns fold into an encrypted per-conversation running summary (non-citable, best-effort) — grounding stays retrieval, not remembered facts.",
+     [("services/rag/conversationMemory.ts", "budgetRecentWindow + updateConversationSummary")]),
+    ("copilot.response-cache", "workflows/copilot-qa.md",
+     "Repeated questions hit a Redis cache keyed by question+tenant (workspace, or org:<org>:<entityScopeHash> for the org-wide copilot); live-register-cited answers are skipped and a cache hit still persists the turn.",
+     [("services/rag.ts", "_maybeCacheResult + _resolveCacheContext")]),
 ]
 
 
