@@ -2,7 +2,7 @@
 import { StringOutputParser } from '@langchain/core/output_parsers';
 import { ChatPromptTemplate, MessagesPlaceholder } from '@langchain/core/prompts';
 import { HumanMessage, AIMessage } from '@langchain/core/messages';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
 import { AppError } from '../utils/index.js';
 
 // Prompts — resolved via Langfuse Prompt Management (label-routed) with Git fallback
@@ -596,7 +596,6 @@ class RAGService {
     question,
     requestId,
     conversationId = null,
-    workspaceId = null,
     retrievalMetrics = null,
     startTime,
     extraData = {},
@@ -650,12 +649,8 @@ class RAGService {
     // SECURITY FIX (LLM09): Apply confidence handling to prevent overreliance
     const finalResult = applyConfidenceHandling(result);
 
-    // Only cache if not blocked (don't cache low-quality blocked responses)
-    // SECURITY: workspaceId required for tenant isolation
-    if (!(finalResult as any)._confidenceBlocked && workspaceId) {
-      await this.cache.set(question, finalResult, workspaceId, conversationId);
-    }
-
+    // Caching is centralised in askWithConversation (_maybeCacheResult) so it can key by the org-wide
+    // tenant + skip volatile live-register answers; nothing to cache here.
     return finalResult;
   }
 
@@ -758,6 +753,7 @@ class RAGService {
     workspaceId,
     organizationId,
     authorizedWorkspaceIds,
+    scope: providedScope,
     lang,
     requestId,
     trace,
@@ -767,14 +763,12 @@ class RAGService {
     const searchQuery = await this._rephraseQuery(question, history);
     rephraseSpan.end({ output: { searchQuery } });
 
-    // Resolve the retrieval scope: a single workspace (legacy) OR — when the
-    // conversation has no workspace — the caller's org workspace set, pre-narrowed
-    // to their entity scope (org-wide DORA Copilot, Phase 1).
-    const scope = await this._resolveRetrievalScope({
-      workspaceId,
-      organizationId,
-      authorizedWorkspaceIds,
-    });
+    // Retrieval scope: a single workspace (legacy) OR — for the org-wide copilot — the caller's
+    // org workspace set, pre-narrowed to their entity scope. Reuse the scope the caller already
+    // resolved (for the cache key) to avoid a duplicate resolution.
+    const scope =
+      providedScope ??
+      (await this._resolveRetrievalScope({ workspaceId, organizationId, authorizedWorkspaceIds }));
 
     // Org scope with ZERO workspaces → default-deny the vendor search (the DORA KB
     // still answers). Otherwise build the tenant-isolation filter.
@@ -908,9 +902,6 @@ class RAGService {
     if (!workflowText) return null;
     return {
       pageContent: workflowText,
-      // Authoritative live data (not vector-retrieved) → give it a top score so the source list
-      // doesn't show a misleading "0% relevance" for the organisation's own register.
-      score: 1,
       metadata: {
         documentTitle: WORKFLOW_SOURCE_TITLE,
         source: 'register',
@@ -1435,6 +1426,55 @@ class RAGService {
     };
   }
 
+  /**
+   * Resolve the response-cache tenant key + conversation slot for a turn.
+   *
+   * - Pinned conversation → the workspace id (unchanged behaviour).
+   * - Org-wide copilot → `org:<organizationId>:<scopeHash>`, where scopeHash fingerprints the
+   *   entity-narrowed workspace set the turn may read — so two users with DIFFERENT entity scopes
+   *   never share a cache entry (tenant isolation). No organizationId → not cacheable (null).
+   *
+   * First-turn questions use a NULL conversation slot so an identical question asked in a fresh chat
+   * (the common "repetitive question" case) hits the cache cross-conversation; follow-ups (history
+   * present) stay conversation-scoped, since their answer depends on the conversation.
+   */
+  _resolveCacheContext({ scope, organizationId, conversationId, firstTurn }: any) {
+    const convSlot = firstTurn ? null : conversationId;
+    if (typeof scope === 'string') return { tenantKey: scope, convSlot };
+    if (!organizationId) return { tenantKey: null, convSlot };
+    const ids = Array.isArray(scope?.workspaceIds) ? [...scope.workspaceIds].map(String).sort() : [];
+    const scopeHash = createHash('sha256').update(ids.join(',')).digest('hex').slice(0, 16);
+    return { tenantKey: `org:${organizationId}:${scopeHash}`, convSlot };
+  }
+
+  /** True if the answer cited the live-register source — those answers are volatile (counts change),
+   *  so they are NOT cached (avoids serving stale register figures). */
+  _citedLiveRegister(result: any) {
+    return (result?.citedSources || []).some((s: any) => s?.id === 'org-register-live');
+  }
+
+  /**
+   * Turn prologue (post-auth): resolve the retrieval scope + recent history, derive the response-cache
+   * key, and look it up. Returns the scope + history (reused downstream) and the cache hit (if any).
+   */
+  async _loadTurnContext({ question, conversationId, workspaceId, organizationId, authorizedWorkspaceIds }: any) {
+    const scope = await this._resolveRetrievalScope({
+      workspaceId,
+      organizationId,
+      authorizedWorkspaceIds,
+    });
+    const messages = await this.messageRepo.getRecentMessages(conversationId, 20);
+    const history = this._convertToHistory(messages);
+    const { tenantKey, convSlot } = this._resolveCacheContext({
+      scope,
+      organizationId,
+      conversationId,
+      firstTurn: history.length === 0,
+    });
+    const cached = tenantKey ? await this.cache.get(question, tenantKey, convSlot) : null;
+    return { scope, history, cacheTenantKey: tenantKey, cacheConvSlot: convSlot, cached };
+  }
+
   async askWithConversation(question: any, options: any = {}) {
     const {
       filters = null,
@@ -1456,25 +1496,25 @@ class RAGService {
       trace,
     } = await this._prepareConversationTurn(question, options, emit);
 
-    // Check cache (SECURITY: workspaceId included for tenant isolation)
-    const cached = await this.cache.get(question, workspaceId, conversationId);
+    // Resolve scope + history + the cache key up front (cheap vs the LLM pipeline), then check cache.
+    const { scope, history, cacheTenantKey, cacheConvSlot, cached } = await this._loadTurnContext({
+      question,
+      conversationId,
+      workspaceId,
+      organizationId,
+      authorizedWorkspaceIds,
+    });
     if (cached) {
       if (onEvent) {
         this._emitCachedAnswer(cached, emit);
       }
-      return this._handleCacheHit(cached, requestId, workspaceId);
+      return this._handleCacheHit(cached, requestId, cacheTenantKey);
     }
-
-    const messages = await this.messageRepo.getRecentMessages(conversationId, 20);
-    const history = this._convertToHistory(messages);
-
-    const memoryContext = { entityContext: '', summaryContext: '' };
 
     emit('status', { message: 'Retrieving context...', queryId: requestId });
 
-    // DORA-workflow grounding: assemble the org's live register/readiness/concentration snapshot in
-    // parallel with retrieval (it's an independent DB aggregation). Entity-scoped + best-effort — it
-    // resolves to '' on any failure, so it can never break or slow the critical retrieval path.
+    // DORA-workflow grounding: assemble the org's live register snapshot in parallel with retrieval
+    // (independent DB aggregation; entity-scoped + best-effort → '' on failure, never blocks the turn).
     const workflowContextPromise = Promise.resolve()
       .then(() => this.buildWorkflowContext({ organizationId }))
       .catch(() => '');
@@ -1486,26 +1526,24 @@ class RAGService {
       workspaceId,
       organizationId,
       authorizedWorkspaceIds,
+      scope,
       lang: options.lang,
       requestId,
       trace,
     });
 
-    // Surface the live register as a synthetic SOURCE (first, so it's [Source 1] for "our state"
-    // questions) — it then flows through context/sources/citation/judge like any other source.
+    // Surface the live register as a synthetic SOURCE (first → [Source 1]); it then flows through
+    // context/sources/citation/judge like any other source.
     const workflowDoc = this._buildWorkflowSourceDoc(await workflowContextPromise);
     const documents = workflowDoc ? [workflowDoc, ...retrieval.documents] : retrieval.documents;
-
     const { context: docContext, sources } = this._prepareContext(documents);
-
     emit('sources', { sources });
-
-    const context = this._buildFinalContext(memoryContext, docContext);
+    const context = this._buildFinalContext({ entityContext: '', summaryContext: '' }, docContext);
 
     emit('status', { message: 'Generating answer...' });
 
     try {
-      return await this._generateAndHandleAnswer({
+      const result = await this._generateAndHandleAnswer({
         question,
         context,
         history,
@@ -1522,14 +1560,21 @@ class RAGService {
         emit,
         onEvent,
       });
+      await this._maybeCacheResult(question, result, cacheTenantKey, cacheConvSlot);
+      return result;
     } catch (error: any) {
-      this.logger.error('Error generating answer', {
-        service: 'rag',
-        error: error.message,
-        stack: error.stack,
-      });
+      this.logger.error('Error generating answer', { service: 'rag', error: error.message, stack: error.stack });
       throw error;
     }
+  }
+
+  /** Centralised response-cache write: store the finished answer for future identical questions,
+   *  unless it was blocked (low quality) or grounded in the volatile live register. */
+  async _maybeCacheResult(question: any, result: any, tenantKey: string | null, convSlot: any) {
+    if (!tenantKey || !result) return;
+    if (result._confidenceBlocked || result._hallucinationBlocked) return;
+    if (this._citedLiveRegister(result)) return; // volatile figures — don't serve stale
+    await this.cache.set(question, result, tenantKey, convSlot);
   }
 
   /**

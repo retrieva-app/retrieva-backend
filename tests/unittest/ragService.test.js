@@ -17,7 +17,13 @@ vi.mock('../../config/tracing.js', () => {
   const obs = () => ({ end() {}, update() {}, span: obs, generation: obs, event: obs });
   return {
     getCallbacks: vi.fn(() => []),
-    startTrace: vi.fn(() => ({ id: null, span: obs, generation: obs, update() {}, flush: async () => {} })),
+    startTrace: vi.fn(() => ({
+      id: null,
+      span: obs,
+      generation: obs,
+      update() {},
+      flush: async () => {},
+    })),
     getLangfusePrompt: vi.fn(async () => null),
   };
 });
@@ -433,6 +439,62 @@ describe('_rephraseQuery', () => {
 
 // ─── askWithConversation ──────────────────────────────────────────────────────
 
+describe('_resolveCacheContext + _citedLiveRegister', () => {
+  it('pinned workspace → tenant key is the workspace id; first turn → null conv slot', () => {
+    const { svc } = makeService();
+    expect(
+      svc._resolveCacheContext({ scope: 'ws-1', conversationId: 'c1', firstTurn: true })
+    ).toEqual({
+      tenantKey: 'ws-1',
+      convSlot: null,
+    });
+  });
+
+  it('org-wide → stable org:<org>:<hash> key (order-independent); different scope → different key', () => {
+    const { svc } = makeService();
+    const a = svc._resolveCacheContext({
+      scope: { workspaceIds: ['w2', 'w1'] },
+      organizationId: 'o1',
+      conversationId: 'c1',
+      firstTurn: false,
+    });
+    const b = svc._resolveCacheContext({
+      scope: { workspaceIds: ['w1', 'w2'] },
+      organizationId: 'o1',
+      conversationId: 'c1',
+      firstTurn: false,
+    });
+    const c = svc._resolveCacheContext({
+      scope: { workspaceIds: ['w3'] },
+      organizationId: 'o1',
+      conversationId: 'c1',
+      firstTurn: false,
+    });
+    expect(a.tenantKey).toMatch(/^org:o1:/);
+    expect(a.tenantKey).toBe(b.tenantKey); // entity-scope hash is order-independent
+    expect(a.tenantKey).not.toBe(c.tenantKey); // a different entity scope must not share a cache entry
+    expect(a.convSlot).toBe('c1'); // follow-up (has history) stays conversation-scoped
+  });
+
+  it('org-wide without an organizationId is not cacheable', () => {
+    const { svc } = makeService();
+    const r = svc._resolveCacheContext({
+      scope: { workspaceIds: [] },
+      organizationId: null,
+      conversationId: 'c1',
+      firstTurn: true,
+    });
+    expect(r.tenantKey).toBeNull();
+  });
+
+  it('_citedLiveRegister is true only when the register source was cited', () => {
+    const { svc } = makeService();
+    expect(svc._citedLiveRegister({ citedSources: [{ id: 'org-register-live' }] })).toBe(true);
+    expect(svc._citedLiveRegister({ citedSources: [{ id: 'doc-1' }] })).toBe(false);
+    expect(svc._citedLiveRegister({})).toBe(false);
+  });
+});
+
 describe('askWithConversation', () => {
   it('throws when conversationId is missing', async () => {
     const { svc } = makeService();
@@ -466,21 +528,34 @@ describe('askWithConversation', () => {
     const result = await svc.askWithConversation('question', { conversationId: 'conv-1' });
 
     expect(result).toBe(cached);
-    expect(mockCache.get).toHaveBeenCalledWith('question', 'ws-1', 'conv-1');
+    // Pinned workspace → tenant key = the workspace id; a first turn (no history) uses a NULL
+    // conversation slot so an identical question in a fresh chat hits cross-conversation.
+    expect(mockCache.get).toHaveBeenCalledWith('question', 'ws-1', null);
   });
 
-  it('uses null workspaceId when conversation has no workspaceId', async () => {
-    const { svc, mockCache, mockConversation } = makeService();
+  it('caches the org-wide copilot by org + entity scope (no pinned workspace)', async () => {
+    const { svc, mockCache, mockConversation, mockMessage } = makeService();
     svc._initialized = true;
     svc.vectorStore = { similaritySearch: vi.fn().mockResolvedValue([]) };
 
     const cached = { answer: 'cached', sources: [] };
     mockCache.get.mockResolvedValue(cached);
     mockConversation.findById.mockResolvedValue({ _id: 'conv-1', workspaceId: null });
+    mockMessage.getRecentMessages.mockResolvedValue([]);
 
-    await svc.askWithConversation('question', { conversationId: 'conv-1' });
+    const result = await svc.askWithConversation('question', {
+      conversationId: 'conv-1',
+      organizationId: 'org-1',
+      authorizedWorkspaceIds: ['ws-1'],
+    });
 
-    expect(mockCache.get).toHaveBeenCalledWith('question', null, 'conv-1');
+    expect(result).toBe(cached);
+    // Org-wide tenant key = org:<org>:<entityScopeHash> (not a workspace); first turn → null slot.
+    expect(mockCache.get).toHaveBeenCalledWith(
+      'question',
+      expect.stringMatching(/^org:org-1:/),
+      null
+    );
   });
 
   // Issue #206 — chat must merge regulation docs from compliance_kb with vendor docs

@@ -138,8 +138,16 @@ function sourceScores(doc: DocLike): { score: number | null; relevanceScore: str
   };
 }
 
+// A human-meaningful 0-100 relevance from the source's RANK in the (already RRF-sorted) result set.
+// The raw RRF fusion score is tiny by construction (~1/(60+rank) per signal ≈ 0.03), so showing it as
+// a percentage read as a misleading "3%"; rank-normalising gives a sensible, monotonic figure instead.
+function rankRelevance(index: number, total: number): number {
+  if (total <= 1) return 100;
+  return Math.round(100 - (index * 55) / (total - 1)); // top = 100, tail ≈ 45
+}
+
 // Build one formatted source object from a document + its 1-based source number.
-function formatSource(doc: DocLike, sourceNumber: number) {
+function formatSource(doc: DocLike, sourceNumber: number, relevance: number) {
   const meta = doc.metadata;
   const { score, relevanceScore } = sourceScores(doc);
 
@@ -152,18 +160,19 @@ function formatSource(doc: DocLike, sourceNumber: number) {
     ...sourceIdentity(meta, sourceNumber),
     content: buildContentPreview(fullContent),
     score,
+    relevance, // 0-100, rank-normalised — what the UI displays as "Relevance"
 
     // Extended metadata
     sourceNumber,
     section: meta?.section || null,
     type: meta?.documentType || 'page',
-    relevanceScore, // Legacy string format
+    relevanceScore, // Legacy string format (raw RRF)
     chunkInfo: chunkInfoOf(meta),
   };
 }
 
 export function formatSources(docs: DocLike[]) {
-  return docs.map((doc, index) => formatSource(doc, index + 1));
+  return docs.map((doc, index) => formatSource(doc, index + 1, rankRelevance(index, docs.length)));
 }
 
 /**

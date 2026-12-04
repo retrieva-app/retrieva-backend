@@ -141,6 +141,7 @@ describe('Context Formatter', () => {
         official: true,
         pageId: 'doc-123',
         score: 0.8567,
+        relevance: 100,
         // Extended metadata
         sourceNumber: 1,
         section: 'Section 1',
@@ -189,6 +190,7 @@ describe('Context Formatter', () => {
         official: true,
         pageId: null,
         score: null,
+        relevance: 100,
         // Extended metadata
         sourceNumber: 1,
         section: null,
