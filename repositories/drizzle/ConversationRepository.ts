@@ -10,6 +10,7 @@ import { and, eq, gte, ilike, sql, desc } from 'drizzle-orm';
 import { TenantScopedRepository } from './TenantScopedRepository.js';
 import { conversations } from '../../db/schema/index.js';
 import { escapeRegExp } from '../../utils/core/escapeRegExp.js';
+import { safeEncrypt, safeDecrypt } from '../../utils/security/fieldEncryption.js';
 
 export class ConversationRepository extends TenantScopedRepository {
   constructor(opts: { db?: unknown } = {}) {
@@ -61,6 +62,19 @@ export class ConversationRepository extends TenantScopedRepository {
 
   async touchLastMessage(id: string) {
     return this.updateById(id, { lastMessageAt: new Date() });
+  }
+
+  /** Decrypt the stored rolling-summary (encrypted at rest, like messages.content). */
+  decryptSummary(encrypted: string | null | undefined): string | null {
+    return encrypted ? String(safeDecrypt(encrypted)) : null;
+  }
+
+  /** Persist the rolling-summary + how many messages it now covers (tenant+id scoped). */
+  async saveSummary(id: string, { summary, summaryMessageCount }: { summary: string; summaryMessageCount: number }) {
+    return this.updateById(id, {
+      summary: summary ? safeEncrypt(summary) : null,
+      summaryMessageCount,
+    });
   }
 
   async getRecentConversations(userId: string, limit = 10) {

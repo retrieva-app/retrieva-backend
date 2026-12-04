@@ -36,6 +36,12 @@ export const conversations = pgTable(
     workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
     messageCount: integer('message_count').notNull().default(0),
+    // Rolling-summary memory: a running summary of the OLDER turns (beyond the recent verbatim window)
+    // so long threads keep continuity without re-feeding every message. Encrypted at rest (like
+    // messages.content). `summaryMessageCount` = how many messages are folded in, so each turn only
+    // summarises what has newly fallen out of the window.
+    summary: text('summary'), // encrypted; null until the thread exceeds the recent window
+    summaryMessageCount: integer('summary_message_count').notNull().default(0),
     idempotencyKey: text('idempotency_key'), // was metadata.idempotencyKey
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true })

@@ -166,6 +166,8 @@ function makeService(overrides = {}) {
   const mockConversationRepo = {
     findById: vi.fn().mockResolvedValue({ _id: 'conv-1', workspaceId: 'ws-1' }),
     updateById: vi.fn().mockResolvedValue({}),
+    decryptSummary: vi.fn(() => null),
+    saveSummary: vi.fn().mockResolvedValue({}),
   };
   const mockVectorStore = {
     asRetriever: vi.fn().mockReturnValue({}),

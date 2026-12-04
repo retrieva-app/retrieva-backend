@@ -42,6 +42,17 @@ export class MessageRepository extends BaseDrizzleRepository {
     return (rows as MessageRow[]).map((r) => this._decrypt(r));
   }
 
+  /** A chronological slice (oldest→newest) of a conversation's messages — used by the rolling-summary
+   *  memory to fetch the older turns that have fallen out of the recent verbatim window. */
+  async getMessagesSlice(conversationId: string, offset: number, limit: number) {
+    const rows = await this.find(eq(messages.conversationId, conversationId), {
+      orderBy: asc(messages.timestamp),
+      offset,
+      limit,
+    });
+    return (rows as MessageRow[]).map((r) => this._decrypt(r));
+  }
+
   /** Last N messages, returned oldest→newest (for chat history). */
   async getRecentMessages(conversationId: string, limit = 20) {
     const rows = await this.find(eq(messages.conversationId, conversationId), {

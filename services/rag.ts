@@ -41,6 +41,11 @@ import { processOutput } from '../utils/rag/outputValidator.js';
 import { buildQdrantFilter, retrieveAdditionalDocuments } from './rag/queryRetrieval.js';
 import { buildRAGResult } from './rag/analyticsTracker.js';
 import { buildWorkflowContext as defaultBuildWorkflowContext, WORKFLOW_SOURCE_TITLE } from './rag/workflowContext.js';
+import {
+  budgetRecentWindow,
+  updateConversationSummary,
+  RECENT_MSG_LIMIT,
+} from './rag/conversationMemory.js';
 
 // Inline guardrails config (guardrails.js removed in MVP)
 const guardrailsConfig = {
@@ -896,7 +901,10 @@ class RAGService {
   _buildFinalContext(memoryContext: any, docContext: any) {
     const contextParts = [];
     if (memoryContext.summaryContext) {
-      contextParts.push(`[Document Overviews]\n${memoryContext.summaryContext}`);
+      // Rolling conversation summary — continuity only, NOT a citable source.
+      contextParts.push(
+        `[Earlier in this conversation — context, not a source]\n${memoryContext.summaryContext}`
+      );
     }
     if (memoryContext.entityContext) {
       contextParts.push(memoryContext.entityContext);
@@ -1427,6 +1435,7 @@ class RAGService {
     });
 
     return {
+      conversation,
       conversationId,
       workspaceId,
       organizationId,
@@ -1465,6 +1474,23 @@ class RAGService {
     return (result?.citedSources || []).some((s: any) => s?.id === 'org-register-live');
   }
 
+  /** Merge older turns into the running conversation summary (continuity only, NOT a fact source).
+   *  Low-stakes text generation on the chat LLM; the memory layer catches any failure. */
+  async _summarizeTurns(existingSummary: string, messages: any[]) {
+    const transcript = messages
+      .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`)
+      .join('\n');
+    const prompt =
+      'You maintain a SHORT rolling summary of a DORA ICT third-party-risk chat, for conversational ' +
+      'continuity ONLY — it is NOT a source of facts (those re-derive from the register/documents each ' +
+      'turn). Update the summary to fold in the new turns. Keep it under 120 words; capture WHAT was ' +
+      "discussed (topics, the user's intent, decisions), NOT specific figures/counts (those re-derive " +
+      `live).\n\nPrior summary:\n${existingSummary || '(none)'}\n\nNew turns:\n${transcript}\n\nUpdated summary:`;
+    const res = await this.llm.invoke(prompt);
+    const text = typeof res === 'string' ? res : (res?.content ?? '');
+    return String(text).trim();
+  }
+
   /**
    * Turn prologue (post-auth): resolve the retrieval scope + recent history, derive the response-cache
    * key, and look it up. Returns the scope + history (reused downstream) and the cache hit (if any).
@@ -1475,8 +1501,11 @@ class RAGService {
       organizationId,
       authorizedWorkspaceIds,
     });
-    const messages = await this.messageRepo.getRecentMessages(conversationId, 20);
-    const history = this._convertToHistory(messages);
+    // Recent VERBATIM window (token-budgeted) — older turns live in the rolling summary (memory).
+    const recent = budgetRecentWindow(
+      await this.messageRepo.getRecentMessages(conversationId, RECENT_MSG_LIMIT)
+    );
+    const history = this._convertToHistory(recent);
     const { tenantKey, convSlot } = this._resolveCacheContext({
       scope,
       organizationId,
@@ -1485,6 +1514,18 @@ class RAGService {
     });
     const cached = tenantKey ? await this.cache.get(question, tenantKey, convSlot) : null;
     return { scope, history, cacheTenantKey: tenantKey, cacheConvSlot: convSlot, cached };
+  }
+
+  /** The rolling-summary context for this turn (older turns beyond the recent verbatim window). */
+  async _assembleMemoryContext(conversation: any, recentCount: number) {
+    return updateConversationSummary({
+      conversation,
+      recentCount,
+      messageRepo: this.messageRepo,
+      conversationRepo: this.conversationRepo,
+      summarize: (e, m) => this._summarizeTurns(e, m),
+      logger: this.logger,
+    });
   }
 
   async askWithConversation(question: any, options: any = {}) {
@@ -1499,6 +1540,7 @@ class RAGService {
     const emit = this._createValidatedEmit(rawEmit);
 
     const {
+      conversation,
       conversationId,
       workspaceId,
       organizationId,
@@ -1547,7 +1589,8 @@ class RAGService {
     const documents = workflowDoc ? [workflowDoc, ...retrieval.documents] : retrieval.documents;
     const { context: docContext, sources } = this._prepareContext(documents);
     emit('sources', { sources });
-    const context = this._buildFinalContext({ entityContext: '', summaryContext: '' }, docContext);
+    const summaryContext = await this._assembleMemoryContext(conversation, history.length);
+    const context = this._buildFinalContext({ entityContext: '', summaryContext }, docContext);
 
     emit('status', { message: 'Generating answer...' });
 
