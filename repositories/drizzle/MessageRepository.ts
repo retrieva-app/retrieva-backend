@@ -68,12 +68,15 @@ export class MessageRepository extends BaseDrizzleRepository {
     conversationId: string,
     userMessage: string,
     assistantMessage: string,
-    assistantTraceId?: string | null
+    opts: { assistantTraceId?: string | null; sources?: unknown[] } = {}
   ) {
+    const { assistantTraceId = null, sources = [] } = opts;
     // Stagger the timestamps so the user turn deterministically precedes the assistant
     // turn: both rows in a single INSERT would otherwise share the same now() and tie
     // on ordering (Mongo relied on implicit insertion order; SQL needs an explicit key).
     // RTV-73: the assistant row carries the Langfuse trace id so feedback can score it.
+    // The assistant row also persists its `sources` so the citations survive a refetch/reload —
+    // previously sources only showed transiently during the live stream and vanished on refetch.
     const now = Date.now();
     return this.createMany([
       { conversationId, role: 'user', content: userMessage, timestamp: new Date(now) },
@@ -81,6 +84,7 @@ export class MessageRepository extends BaseDrizzleRepository {
         conversationId,
         role: 'assistant',
         content: assistantMessage,
+        sources: sources ?? [],
         timestamp: new Date(now + 1),
         langfuseTraceId: assistantTraceId ?? null,
       },

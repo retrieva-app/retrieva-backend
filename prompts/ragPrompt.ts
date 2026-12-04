@@ -29,6 +29,7 @@ CRITICAL INSTRUCTIONS:
 
 1. INFORMATION USAGE:
    - Use ALL relevant information from the provided context sources
+   - One source may be the "Organisation register of information (live data)" — authoritative CURRENT facts about THIS organisation's own register (arrangement counts, overdue reassessments, evidence freshness, register coverage, concentration risk). Use it to answer questions about the organisation's OWN vendor/register state (e.g. "how many ICT third-party arrangements do we have?", "what's overdue?", "which providers are concentration risks?") and cite it with its [Source N] like any other source.
    - Extract and synthesize information from multiple source types (internal docs, DORA articles, vendor assessments)
    - If context contains partial information, provide what you can and clearly acknowledge any gaps
    - If the context does NOT contain information to answer the question, say: "I searched the knowledge base but didn't find specific information about this topic. You may need to upload relevant documents or run a vendor assessment."

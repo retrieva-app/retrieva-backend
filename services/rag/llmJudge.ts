@@ -71,12 +71,19 @@ Evaluate this answer and respond with JSON only.`,
 }
 
 /**
- * Format sources for the judge prompt
+ * Format sources for the judge prompt.
+ *
+ * Prefer the full numbered-source CONTEXT (titles + content) when available so the judge can actually
+ * VERIFY grounding against the source text — e.g. a numeric fact from the live register, or a specific
+ * article clause — rather than guessing from titles alone (title-only made every specific/numeric claim
+ * look "ungrounded"). Falls back to a titles-only list when no context is supplied.
+ *
  * @param {Source[]} sources - Array of source objects
- * @param {string} context - The context string with source content
+ * @param {string} context - The formatted context string (numbered sources with their content)
  * @returns {string} Formatted sources string
  */
-function formatSourcesForJudge(sources: any[], _context?: string) {
+function formatSourcesForJudge(sources: any[], context?: string) {
+  if (context && context.trim()) return context;
   return sources
     .map((source: any, index: number) => {
       return `[Source ${source.sourceNumber || index + 1}]: ${source.title}${source.section ? ` - ${source.section}` : ''}`;

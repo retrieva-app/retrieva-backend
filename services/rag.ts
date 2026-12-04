@@ -40,6 +40,7 @@ import { processCitations, analyzeCitationCoverage } from '../utils/rag/citation
 import { processOutput } from '../utils/rag/outputValidator.js';
 import { buildQdrantFilter, retrieveAdditionalDocuments } from './rag/queryRetrieval.js';
 import { buildRAGResult } from './rag/analyticsTracker.js';
+import { buildWorkflowContext as defaultBuildWorkflowContext, WORKFLOW_SOURCE_TITLE } from './rag/workflowContext.js';
 
 // Inline guardrails config (guardrails.js removed in MVP)
 const guardrailsConfig = {
@@ -133,6 +134,7 @@ class RAGService {
   llm: any;
   vectorStoreFactory: any;
   retrieveRegulationDocs: any;
+  buildWorkflowContext: any;
   cache: any;
   answerFormatter: any;
   logger: any;
@@ -156,6 +158,8 @@ class RAGService {
     this.vectorStoreFactory = dependencies.vectorStoreFactory || defaultVectorStoreFactory;
     this.retrieveRegulationDocs =
       dependencies.retrieveRegulationDocs || defaultRetrieveRegulationDocs;
+    this.buildWorkflowContext =
+      dependencies.buildWorkflowContext || defaultBuildWorkflowContext;
     this.cache = dependencies.cache || defaultCache;
     this.answerFormatter = dependencies.answerFormatter || defaultAnswerFormatter;
     this.logger = dependencies.logger || defaultLogger;
@@ -896,6 +900,27 @@ class RAGService {
   }
 
   /**
+   * DORA-workflow grounding: wrap the live-register facts block as a synthetic SOURCE document so it
+   * flows through the normal context + sources + citation + judge pipeline (the model cites it like
+   * any source; the judge treats it as grounding). Returns the doc, or null when there's nothing to add.
+   */
+  _buildWorkflowSourceDoc(workflowText: string) {
+    if (!workflowText) return null;
+    return {
+      pageContent: workflowText,
+      // Authoritative live data (not vector-retrieved) → give it a top score so the source list
+      // doesn't show a misleading "0% relevance" for the organisation's own register.
+      score: 1,
+      metadata: {
+        documentTitle: WORKFLOW_SOURCE_TITLE,
+        source: 'register',
+        sourceId: 'org-register-live',
+        official: true,
+      },
+    };
+  }
+
+  /**
    * Generate the answer for a chat turn and record the Langfuse generation span
    * (with an estimated token usage). Returns the raw response text.
    */
@@ -961,7 +986,7 @@ class RAGService {
     const citedSources = extractCitedSourcesFromText(response as any, sources);
     const validation = buildSkippedJudgeValidation(citedSources.length);
 
-    await this._saveMessages(conversationId, question, response, trace?.id);
+    await this._saveMessages(conversationId, question, response, { assistantTraceId: trace?.id, sources });
 
     const result = await this._buildAndCacheResult({
       answer: response,
@@ -1045,7 +1070,7 @@ class RAGService {
     const fallbackAnswer = guardrailsConfig.output.confidenceHandling.messages.blocked;
     emit('replace', { text: fallbackAnswer });
 
-    await this._saveMessages(conversationId, question, fallbackAnswer, trace?.id);
+    await this._saveMessages(conversationId, question, fallbackAnswer, { assistantTraceId: trace?.id, sources: [] });
 
     const result = await this._buildAndCacheResult({
       answer: fallbackAnswer,
@@ -1156,7 +1181,7 @@ class RAGService {
     trace,
     emit,
   }: any) {
-    await this._saveMessages(conversationId, question, response, trace?.id);
+    await this._saveMessages(conversationId, question, response, { assistantTraceId: trace?.id, sources });
 
     const result = await this._buildAndCacheResult({
       answer: response,
@@ -1447,6 +1472,13 @@ class RAGService {
 
     emit('status', { message: 'Retrieving context...', queryId: requestId });
 
+    // DORA-workflow grounding: assemble the org's live register/readiness/concentration snapshot in
+    // parallel with retrieval (it's an independent DB aggregation). Entity-scoped + best-effort — it
+    // resolves to '' on any failure, so it can never break or slow the critical retrieval path.
+    const workflowContextPromise = Promise.resolve()
+      .then(() => this.buildWorkflowContext({ organizationId }))
+      .catch(() => '');
+
     const { retrieval, searchQuery, qdrantFilter } = await this._retrieveDocuments({
       question,
       history,
@@ -1459,7 +1491,12 @@ class RAGService {
       trace,
     });
 
-    const { context: docContext, sources } = this._prepareContext(retrieval.documents);
+    // Surface the live register as a synthetic SOURCE (first, so it's [Source 1] for "our state"
+    // questions) — it then flows through context/sources/citation/judge like any other source.
+    const workflowDoc = this._buildWorkflowSourceDoc(await workflowContextPromise);
+    const documents = workflowDoc ? [workflowDoc, ...retrieval.documents] : retrieval.documents;
+
+    const { context: docContext, sources } = this._prepareContext(documents);
 
     emit('sources', { sources });
 
@@ -1589,7 +1626,7 @@ class RAGService {
           retryDuration: Date.now() - retryStartTime,
         });
 
-        await this._saveMessages(conversationId, question, retryResponse, traceId);
+        await this._saveMessages(conversationId, question, retryResponse, { assistantTraceId: traceId, sources });
 
         return this._buildAndCacheResult({
           answer: retryResponse,
@@ -1711,13 +1748,20 @@ class RAGService {
    * ISSUE #26 FIX: Use MongoDB transaction for atomicity
    * Ensures either both messages are saved or neither is
    */
-  async _saveMessages(conversationId: any, question: any, response: any, assistantTraceId?: string | null) {
+  async _saveMessages(
+    conversationId: any,
+    question: any,
+    response: any,
+    opts: { assistantTraceId?: string | null; sources?: any[] } = {}
+  ) {
+    const { assistantTraceId = null, sources = [] } = opts;
     try {
       // Persist the user + assistant turns (staggered timestamps so order is
       // deterministic) and bump the conversation counter. Postgres statements are
       // each atomic; a wrapping txn isn't needed for this low-stakes pair.
       // RTV-73: thread the Langfuse trace id onto the assistant turn so feedback can score it.
-      await this.messageRepo.addMessagePair(conversationId, question, response, assistantTraceId);
+      // Persist `sources` too so citations survive a refetch/reload (not just the live stream).
+      await this.messageRepo.addMessagePair(conversationId, question, response, { assistantTraceId, sources });
       await this.conversationRepo.incrementMessageCount(conversationId, 2);
 
       this.logger.info('Saved messages to database', { service: 'rag', conversationId });
