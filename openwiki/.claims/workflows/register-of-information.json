@@ -1,7 +1,7 @@
 {
   "page": "workflows/register-of-information.md",
   "okf_version": "0.2",
-  "recordedCommit": "3aacf89",
+  "recordedCommit": "6f106ff",
   "recordedAt": "2026-12-05",
   "claims": [
     {
@@ -10,12 +10,12 @@
       "evidence": [
         {
           "path": "config/register/rt0201FieldMap.ts",
-          "blob": "77685e8c7e2e",
+          "blob": "3f2c72ce9270",
           "note": "template field map"
         },
         {
           "path": "services/registerProjection.ts",
-          "blob": "3618712b5989",
+          "blob": "a689eb974ca8",
           "note": "collectGaps"
         }
       ]

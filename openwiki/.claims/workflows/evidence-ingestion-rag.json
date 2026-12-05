@@ -1,7 +1,7 @@
 {
   "page": "workflows/evidence-ingestion-rag.md",
   "okf_version": "0.2",
-  "recordedCommit": "3aacf89",
+  "recordedCommit": "6f106ff",
   "recordedAt": "2026-12-05",
   "claims": [
     {
@@ -26,7 +26,7 @@
         },
         {
           "path": "modules/arrangements/arrangements.controller.ts",
-          "blob": "0a7306325928",
+          "blob": "937f7120740c",
           "note": "ingestArrangementEvidence"
         }
       ]

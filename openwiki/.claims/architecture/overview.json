@@ -1,7 +1,7 @@
 {
   "page": "architecture/overview.md",
   "okf_version": "0.2",
-  "recordedCommit": "3aacf89",
+  "recordedCommit": "6f106ff",
   "recordedAt": "2026-12-05",
   "claims": [
     {
@@ -28,6 +28,22 @@
           "path": "app.ts",
           "blob": "1853fc591390",
           "note": "app.use mounts"
+        }
+      ]
+    },
+    {
+      "id": "overview.sovereign-data",
+      "statement": "The data of record is operator-provisioned, not baked: Postgres reads DATABASE_URL at call time (throws if unset), and the S3-compatible object store is selected from env (R2 then DO Spaces) and no-ops when neither is set — so EU residency / self-hosting is a deployment choice, not gated in code.",
+      "evidence": [
+        {
+          "path": "config/db.ts",
+          "blob": "89c8100aad4e",
+          "note": "lazy pool reads DATABASE_URL at call time"
+        },
+        {
+          "path": "config/storage.ts",
+          "blob": "2b696ab3d483",
+          "note": "env-selected backend, graceful no-op"
         }
       ]
     }

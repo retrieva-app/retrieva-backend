@@ -13,8 +13,10 @@ sources:
   - repo://services/orchestrator/assessmentGraph.ts
   - repo://services/orchestrator/crewClient.ts
   - repo://config/db.ts
+  - repo://config/storage.ts
+  - repo://config/embeddings.ts
   - repo://workers/index.ts
-generated: { by: "claude-opus-4-8/openwiki", at: "2026-11-29T00:00:00Z" }
+generated: { by: "claude-opus-4-8/openwiki", at: "2026-12-05T00:00:00Z" }
 ---
 
 # System Overview
@@ -70,6 +72,30 @@ authoritative). Full detail: [[../workflows/assessment-pipeline]].
 in an [[../workflows/exception-queues|exception queue]] as a *draft* and is approved by a human holding the
 right capability (`repo://services/security/can.ts`) under separation-of-duties (maker ≠ checker). This is
 the single most important invariant in the codebase.
+
+## Deployment posture — self-hostable & sovereign
+
+Product principle (Clause 4, *sovereignty & self-hostable by design*): the financial entity's regulated
+data never has to leave infrastructure it controls, and inference is a boundary it can swap — so the
+compliance tool is not itself a third-party-ICT / data-residency risk under the regulation it serves.
+Two consequences are visible in the app code, and an agent must not break them:
+
+- **The data of record is operator-provisioned, never baked.** The relational SoR reads
+  `DATABASE_URL` **at call time** (`repo://config/db.ts` — the pool is created lazily and throws if it is
+  unset, so the connection is a deployment input, not a compiled-in endpoint); evidence vectors live in a
+  per-arrangement Qdrant collection; source documents go to an **S3-compatible** object store selected
+  from env (R2 → DO Spaces) that **gracefully no-ops when neither is configured**
+  (`repo://config/storage.ts`). EU residency / full self-hosting is therefore a *deployment choice*, not a
+  capability gated in code — the stack is plain containers (see the C4 map above) that run under one
+  `docker compose` or on the customer's own Kubernetes.
+- **Inference is a swappable boundary** — the app carries **no provider SDK**; it targets a single
+  OpenAI-compatible gateway endpoint from env and embeddings default to **self-hosted Ollama**, so chat +
+  embeddings can be pinned EU-sovereign or fully local (air-gapped) without a code change. Detail:
+  [[../integrations/llm-gateway-and-prompts]].
+
+> **Agent invariant:** do not introduce a *mandatory* dependency on a single foreign-hosted SaaS for the
+> data of record, and do not hardcode a provider endpoint. External services stay optional + swappable
+> behind env (same discipline as the LLM gateway, the object-storage no-op, and the Indra OCR fallback).
 
 ## Where to go next
 

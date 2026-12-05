@@ -11,7 +11,7 @@ sources:
   - repo://config/promptManager.ts
   - repo://config/tracing.ts
   - repo://config/embeddings.ts
-generated: { by: "claude-opus-4-8/openwiki", at: "2026-11-29T00:00:00Z" }
+generated: { by: "claude-opus-4-8/openwiki", at: "2026-12-05T00:00:00Z" }
 ---
 
 # LLM Gateway & Prompt Management
@@ -52,6 +52,24 @@ fallbackConfig })`:
 `.invoke`) and `getLangfusePrompt`. Isolation metadata (tags / session / user) is attached per request. The
 gateway-level Langfuse callback traces the raw LLM calls; the app-level SDK handles prompt management +
 app spans.
+
+## Swappable boundary (sovereignty)
+
+Inference is a **swappable boundary**, not a baked-in call to one US model vendor — the architectural
+reason Retrieva can run EU-sovereign or fully air-gapped (product Clause 4, *sovereignty & self-hostable*):
+
+- **Chat** has **no per-provider SDK**. `createLLM()` resolves a single endpoint from env
+  (`LITELLM_BASE_URL`, falling back to `OPENAI_API_BASE`/`AZURE_OPENAI_ENDPOINT`;
+  `repo://config/llmProvider.ts`) and the gateway owns provider routing + fallbacks. Re-pointing that one
+  URL at an EU-region model, an EU-sovereign provider, or a local gateway is a config change, not code.
+- **Embeddings default to self-hosted** — `EMBEDDING_PROVIDER` defaults to `ollama` against
+  `OLLAMA_BASE_URL` (`repo://config/embeddings.ts`); the Azure/OpenAI/LiteLLM paths are opt-in via env. So
+  the embedding half of the pipeline can be fully local with no external egress.
+
+Together: chat + embeddings can both be pinned EU-sovereign or local **without touching the app** — the
+deterministic engine + local models give a no-egress profile. (Honest scope: the *default* gateway routing
+targets managed EU models for quality; the point is the operator **can** pin inference local/sovereign, and
+the data of record is self-hosted either way — see [[../architecture/overview#deployment-posture--self-hostable--sovereign]].)
 
 ## Agent notes
 

@@ -20,6 +20,9 @@ CLAIMS = [
     ("overview.mount-table", "architecture/overview.md",
      "Every HTTP router is registered in one authoritative mount table.",
      [("openapi/mounts.ts", "API_MOUNTS"), ("app.ts", "app.use mounts")]),
+    ("overview.sovereign-data", "architecture/overview.md",
+     "The data of record is operator-provisioned, not baked: Postgres reads DATABASE_URL at call time (throws if unset), and the S3-compatible object store is selected from env (R2 then DO Spaces) and no-ops when neither is set — so EU residency / self-hosting is a deployment choice, not gated in code.",
+     [("config/db.ts", "lazy pool reads DATABASE_URL at call time"), ("config/storage.ts", "env-selected backend, graceful no-op")]),
 
     ("domain-model.arrangement-fact", "architecture/domain-model.md",
      "The ICT contractual arrangement is the regulated fact; legal entity, business function, provider node and ICT service are its dimensions (a star schema).",
@@ -96,6 +99,9 @@ CLAIMS = [
     ("prompts.git-fallback", "integrations/llm-gateway-and-prompts.md",
      "Prompt resolution tries the managed Langfuse prompt and falls back to the Git-committed template on ANY error — resolveManagedPrompt never throws past the Git fallback.",
      [("config/promptManager.ts", "resolveManagedPrompt/fetchLangfusePrompt")]),
+    ("gateway.swappable-boundary", "integrations/llm-gateway-and-prompts.md",
+     "Inference is a swappable boundary: chat carries no provider SDK and targets a single gateway endpoint from env (LITELLM_BASE_URL), and embeddings default to self-hosted Ollama (EMBEDDING_PROVIDER=ollama, OLLAMA_BASE_URL) — so chat + embeddings can be pinned EU-sovereign or fully local (air-gapped) without a code change.",
+     [("config/llmProvider.ts", "GATEWAY_BASE_URL from env, no provider SDK"), ("config/embeddings.ts", "EMBEDDING_PROVIDER defaults to ollama")]),
 
     ("storage.r2-preferred", "integrations/object-storage.md",
      "config/storage selects the object-storage backend as R2 first, then DigitalOcean Spaces, else no-ops.",

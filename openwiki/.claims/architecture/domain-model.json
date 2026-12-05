@@ -1,7 +1,7 @@
 {
   "page": "architecture/domain-model.md",
   "okf_version": "0.2",
-  "recordedCommit": "3aacf89",
+  "recordedCommit": "6f106ff",
   "recordedAt": "2026-12-05",
   "claims": [
     {
@@ -10,7 +10,7 @@
       "evidence": [
         {
           "path": "db/schema/arrangements.ts",
-          "blob": "a7f617609159",
+          "blob": "d8831b796468",
           "note": "the fact table + dimension FKs"
         }
       ]
@@ -21,7 +21,7 @@
       "evidence": [
         {
           "path": "db/schema/arrangements.ts",
-          "blob": "a7f617609159",
+          "blob": "d8831b796468",
           "note": "contract_* columns, migration 0038"
         }
       ]
@@ -32,7 +32,7 @@
       "evidence": [
         {
           "path": "services/registerProjection.ts",
-          "blob": "3618712b5989",
+          "blob": "a689eb974ca8",
           "note": "assembleRegister()"
         }
       ]

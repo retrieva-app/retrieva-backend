@@ -1,7 +1,7 @@
 {
   "page": "integrations/llm-gateway-and-prompts.md",
   "okf_version": "0.2",
-  "recordedCommit": "3aacf89",
+  "recordedCommit": "6f106ff",
   "recordedAt": "2026-12-05",
   "claims": [
     {
@@ -12,6 +12,22 @@
           "path": "config/promptManager.ts",
           "blob": "fb1714679c31",
           "note": "resolveManagedPrompt/fetchLangfusePrompt"
+        }
+      ]
+    },
+    {
+      "id": "gateway.swappable-boundary",
+      "statement": "Inference is a swappable boundary: chat carries no provider SDK and targets a single gateway endpoint from env (LITELLM_BASE_URL), and embeddings default to self-hosted Ollama (EMBEDDING_PROVIDER=ollama, OLLAMA_BASE_URL) — so chat + embeddings can be pinned EU-sovereign or fully local (air-gapped) without a code change.",
+      "evidence": [
+        {
+          "path": "config/llmProvider.ts",
+          "blob": "d3417bd5b369",
+          "note": "GATEWAY_BASE_URL from env, no provider SDK"
+        },
+        {
+          "path": "config/embeddings.ts",
+          "blob": "bc1a84bc02de",
+          "note": "EMBEDDING_PROVIDER defaults to ollama"
         }
       ]
     }
