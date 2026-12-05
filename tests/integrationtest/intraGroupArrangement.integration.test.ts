@@ -17,6 +17,7 @@ import {
   roleAssignments,
   legalEntities,
   providerNodes,
+  arrangements,
 } from '../../db/schema/index.js';
 import { confirmProposal } from '../../services/intake/arrangementIntakeService.js';
 import { buildRegister } from '../../services/registerProjectionService.js';
@@ -89,6 +90,47 @@ describe('RTV-116 — intra-group arrangement (real pg)', () => {
     const register: any = await runWithEntityScope(scope, () => buildRegister(org.id));
     expect(register.templates.B_03.length).toBeGreaterThanOrEqual(2);
     expect(register.templates.B_03.every((r: any) => r._isIntraGroup === true)).toBe(true);
+  });
+
+  it('register projects B_02.03 links + entities-making-use + flags an unlinked intra_group gap (RTV-118)', async () => {
+    // HQ's master external arrangement for M365, then a branch's (initially unlinked) intra_group use.
+    const master = await confirmProposal({
+      organizationId: org.id,
+      userId: user.id,
+      trigger: 'new',
+      proposal: {
+        legalEntityName: 'HQ',
+        businessFunctionName: 'IT ops',
+        ictServiceName: 'Microsoft 365',
+        arrangementType: 'external',
+        providerName: 'Microsoft',
+      },
+    });
+    const branch = await intakeIntraGroup('Branch-FR', hq.id);
+
+    // Before linking: the register flags the unlinked intra_group arrangement + lists both entities.
+    let register: any = await runWithEntityScope(scope, () => buildRegister(org.id));
+    expect(register.templates.links).toHaveLength(0);
+    expect(register.templates.entities_making_use.length).toBeGreaterThanOrEqual(2); // HQ + Branch-FR use M365
+    expect(
+      register.gaps.some((g: any) => g.ref === branch.id && /no master link/i.test(String(g.reason)))
+    ).toBe(true);
+
+    // Link the branch use to HQ's master, then the B_02.03 link appears + the gap clears.
+    await db
+      .update(arrangements)
+      .set({ masterArrangementId: master.id })
+      .where(eq(arrangements.id, branch.id));
+    register = await runWithEntityScope(scope, () => buildRegister(org.id));
+    expect(register.templates.links).toHaveLength(1);
+    expect(register.templates.links[0]).toMatchObject({
+      reference: branch.id,
+      masterReference: master.id,
+      linkType: 'intra_group_reprovision',
+    });
+    expect(register.gaps.some((g: any) => g.ref === branch.id && /no master link/i.test(String(g.reason)))).toBe(
+      false
+    );
   });
 
   it('the ADR-0007 guard rejects an intra_group arrangement whose provider is NOT a group entity', async () => {

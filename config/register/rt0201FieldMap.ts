@@ -292,7 +292,41 @@ export const RT0201_TEMPLATES = {
       },
     ],
   },
+  // B_02.03 — links between contractual arrangements (RTV-118): a subsequent arrangement (a branch's
+  // intra_group row) ← its master (HQ's external row). The canonical home for the EBA "links" table.
+  links: {
+    key: 'links',
+    sheet: 'B_02.03 Links',
+    title: 'Links between contractual arrangements',
+    columns: [
+      { code: 'B_02.03.0010', label: 'Arrangement reference', required: true, source: (r: RegisterRow) => val(r.reference) },
+      { code: 'B_02.03.0020', label: 'Master arrangement reference', required: true, source: (r: RegisterRow) => val(r.masterReference) },
+      { code: 'B_02.03.0030', label: 'Consuming entity', required: false, source: (r: RegisterRow) => val(r.entityName) },
+      { code: 'B_02.03.0040', label: 'ICT service', required: false, source: (r: RegisterRow) => val(r.serviceName) },
+      { code: 'B_02.03.0050', label: 'Link type', required: false, source: (r: RegisterRow) => val(r.linkType) },
+    ],
+  },
+  // B_04.01 — entities making use of the ICT service (RTV-118): one row per (service, consuming entity).
+  entities_making_use: {
+    key: 'entities_making_use',
+    sheet: 'B_04.01 Entities making use',
+    title: 'Entities making use of the ICT service',
+    columns: [
+      { code: 'B_04.01.0010', label: 'ICT service', required: true, source: (r: RegisterRow) => val(r.serviceName) },
+      { code: 'B_04.01.0020', label: 'Entity making use', required: true, source: (r: RegisterRow) => val(r.entityName) },
+      { code: 'B_04.01.0030', label: 'LEI of the entity', required: false, source: (r: RegisterRow) => val(r.entityLei) },
+      { code: 'B_04.01.0040', label: 'Arrangement type', required: false, source: (r: RegisterRow) => val(r.arrangementType) },
+    ],
+  },
 };
 
 /** Ordered list of template keys (export sheet/file order). */
-export const RT0201_TEMPLATE_ORDER = ['B_01', 'B_02', 'B_03', 'B_05', 'subcontracting'];
+export const RT0201_TEMPLATE_ORDER = [
+  'B_01',
+  'B_02',
+  'B_03',
+  'B_05',
+  'subcontracting',
+  'links',
+  'entities_making_use',
+];

@@ -172,6 +172,20 @@ function buildEntitiesMakingUse(
   return rows;
 }
 
+// RTV-118 (AC-4): an intra_group arrangement with NO master link is a completeness gap — the umbrella
+// relationship (which master contract the branch's use derives from) is unrecorded.
+function collectUnlinkedIntraGroupGaps(arrangements: Row[]): Array<Record<string, unknown>> {
+  return arrangements
+    .filter((a: Row) => a.arrangementType === 'intra_group' && !a.masterArrangementId)
+    .map((a: Row) => ({
+      template: 'links',
+      code: 'B_02.03.0020',
+      label: 'Master arrangement reference',
+      ref: String(a.id),
+      reason: 'intra-group arrangement has no master link',
+    }));
+}
+
 // ── gaps: required field with a null/empty source (AC-4) ─────────────────────
 function collectGaps(
   templates: Record<string, Array<Record<string, unknown>>>
@@ -253,7 +267,7 @@ export function assembleRegister(graph?: Graph) {
     links,
     entities_making_use: entitiesMakingUse,
   };
-  const gaps = collectGaps(templates);
+  const gaps = [...collectGaps(templates), ...collectUnlinkedIntraGroupGaps(arrangements)];
 
   return { version: REGISTER_TEMPLATE_VERSION, templates, gaps };
 }
