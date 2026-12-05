@@ -9,6 +9,10 @@ import { recordAudit } from '../auditLogService.js';
 import { initialStatusForTrigger } from '../lifecycle/arrangementLifecycle.js';
 import { reingestDependencyCheck } from '../lifecycle/reingestDependencyCheck.js';
 import {
+  assertArrangementProviderValid,
+  resolveGroupProviderNode,
+} from '../arrangement/intraGroupProvider.js';
+import {
   legalEntityRepository,
   businessFunctionRepository,
   ictServiceRepository,
@@ -145,6 +149,64 @@ async function findOrCreateIctService(
   );
 }
 
+/** The persisted arrangement type, coerced from the proposal (anything not intra_group → external). */
+function coerceArrangementType(p: any): 'external' | 'intra_group' {
+  return p.arrangementType === 'intra_group' ? 'intra_group' : 'external';
+}
+
+/**
+ * Resolve the provider node for the arrangement, then enforce the ADR-0007 invariant
+ * (intra_group ⟺ group provider). An intra-group arrangement resolves HQ (a group legal entity) via
+ * `providerLegalEntityId`; an external one resolves/creates the named vendor node.
+ */
+async function resolveAndValidateProvider({
+  legalEntities,
+  providerGraph,
+  organizationId,
+  legalEntity,
+  p,
+}: any) {
+  const arrangementType = coerceArrangementType(p);
+  const provider =
+    arrangementType === 'intra_group'
+      ? await resolveGroupProviderNode(
+          { legalEntityRepo: legalEntities, providerGraphRepo: providerGraph },
+          {
+            organizationId,
+            consumingLegalEntityId: legalEntity.id,
+            providerLegalEntityId: p.providerLegalEntityId,
+          }
+        )
+      : await providerGraph.findOrCreateNode(organizationId, { kind: 'external', name: p.providerName });
+  assertArrangementProviderValid(arrangementType, provider);
+  return provider;
+}
+
+/**
+ * ADR-0005 A2: seed ONE system-proposed `pending_review` reportability determination for a promoted
+ * arrangement (determinedBy NULL — not a human decision, not auto-`reportable`; a human confirms later).
+ * The service-relationship classification, if the proposal carried one, informs but never determines.
+ */
+async function seedReportabilityDetermination(
+  reportability: any,
+  arrangement: any,
+  organizationId: string,
+  p: any
+) {
+  const serviceRelationship = SERVICE_RELATIONSHIPS.includes(p.serviceRelationship)
+    ? p.serviceRelationship
+    : null;
+  await reportability.create({
+    arrangementId: arrangement.id,
+    organizationId,
+    status: 'pending_review',
+    serviceRelationship,
+    rationale:
+      'Promoted as a third-party ICT service arrangement — awaiting human RoI reportability review (ADR-0005 A2).',
+    proposedBy: 'system:promotion',
+  });
+}
+
 /** Build the arrangement row from the validated proposal (pure; coerces enums + arrays). */
 function buildArrangementRow(args: {
   organizationId: string;
@@ -238,9 +300,12 @@ export async function confirmProposal({
     legalEntity.id,
     p
   );
-  const provider = await providerGraph.findOrCreateNode(organizationId, {
-    kind: 'external',
-    name: p.providerName,
+  const provider = await resolveAndValidateProvider({
+    legalEntities,
+    providerGraph,
+    organizationId,
+    legalEntity,
+    p,
   });
 
   // P2b (DORA Art. 28(1)/29, RTV-32): on a RE-INGESTION of an existing arrangement, snapshot the PRIOR
@@ -268,21 +333,7 @@ export async function confirmProposal({
     })
   );
 
-  // ADR-0005 A2: a promoted arrangement is a third-party ICT service → seed ONE system-proposed
-  // `pending_review` reportability determination (determinedBy NULL — NOT a human decision, and NOT
-  // auto-`reportable`). A human confirms it later (A3, capability `reportability:determine`). The
-  // service-relationship classification (if the proposal carried one) informs, never determines.
-  const serviceRelationship = SERVICE_RELATIONSHIPS.includes(p.serviceRelationship)
-    ? p.serviceRelationship
-    : null;
-  await reportability.create({
-    arrangementId: arrangement.id,
-    organizationId,
-    status: 'pending_review',
-    serviceRelationship,
-    rationale: 'Promoted as a third-party ICT service arrangement — awaiting human RoI reportability review (ADR-0005 A2).',
-    proposedBy: 'system:promotion',
-  });
+  await seedReportabilityDetermination(reportability, arrangement, organizationId, p);
 
   await evidence.createDeduped({
     organizationId,
