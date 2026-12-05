@@ -39,6 +39,30 @@ export class ArrangementRepository extends BaseDrizzleRepository {
     return this.findOne(eq(arrangements.id, id));
   }
 
+  /**
+   * RTV-117 idempotency: does a branch already hold the intra-group arrangement this fan-out would
+   * create? Keyed on (legal entity, ICT service, master arrangement) — the natural key of a reprovisioned
+   * use. Entity-scoped like every read.
+   */
+  async findIntraGroupDuplicate(
+    organizationId: string,
+    { legalEntityId, ictServiceId, masterArrangementId }: {
+      legalEntityId: string;
+      ictServiceId: string;
+      masterArrangementId: string;
+    }
+  ) {
+    return this.findOne(
+      and(
+        eq(arrangements.organizationId, organizationId),
+        eq(arrangements.legalEntityId, legalEntityId),
+        eq(arrangements.ictServiceId, ictServiceId),
+        eq(arrangements.masterArrangementId, masterArrangementId),
+        entityScopeCondition(arrangements.organizationId, { action: 'arrangement:read' })
+      )
+    );
+  }
+
   /** Set the lifecycle state (RTV-31) — entity-scoped. */
   async setLifecycle(organizationId: string, id: string, lifecycleStatus: string) {
     const [row] = await this.db
