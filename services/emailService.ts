@@ -119,7 +119,19 @@ const remote = {
   verifyConnection: () => callEmailService('/internal/email/health', {}),
 };
 
+/** HTML-escape a value interpolated into an email template (XSS / HTML-injection defence). */
+function esc(v: unknown): string {
+  return String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' })[c] as string,
+  );
+}
+
 function buildMonitoringAlertHtml({ toName, workspaceName, alertType, details }: any) {
+  // Escape all user/vendor-controlled values before they enter the HTML template.
+  toName = esc(toName);
+  workspaceName = esc(workspaceName);
+  details = Object.fromEntries(Object.entries(details ?? {}).map(([k, v]) => [k, esc(v)]));
   const settingsUrl = `${FRONTEND_URL}/settings`;
   const alertMessages = {
     'cert-expiry-90': `The <strong>${details.certType}</strong> certification for vendor <strong>${workspaceName}</strong> will expire on <strong>${details.expiryDate}</strong> (in ~90 days). Begin the renewal process now to avoid a compliance gap.`,
@@ -174,6 +186,13 @@ function buildMonitoringAlertHtml({ toName, workspaceName, alertType, details }:
 }
 
 function buildWeeklyDigestHtml({ toName, items }: any) {
+  toName = esc(toName);
+  items = (items ?? []).map((it: any) => ({
+    ...it,
+    workspaceName: esc(it.workspaceName),
+    workspaceId: esc(it.workspaceId),
+    reviewDue: esc(it.reviewDue),
+  }));
   const dashboardUrl = `${FRONTEND_URL}/workspaces`;
   const statusBadge = {
     green: 'background:#dcfce7;color:#166534;',
@@ -258,15 +277,16 @@ const local = {
     workspaceId,
     role,
   }: any) {
-    const workspaceUrl = `${FRONTEND_URL}/workspaces/${workspaceId}`;
+    // Subject is plain text → keep raw; HTML interpolations are escaped (XSS / HTML-injection).
+    const workspaceUrl = `${FRONTEND_URL}/workspaces/${encodeURIComponent(workspaceId)}`;
     const subject = `${inviterName} invited you to "${workspaceName}"`;
-    const html = `<p>Hi ${toName || 'there'}, ${inviterName} invited you to <strong>${workspaceName}</strong> as <strong>${role}</strong>. <a href="${workspaceUrl}">Open Workspace</a></p>`;
+    const html = `<p>Hi ${esc(toName) || 'there'}, ${esc(inviterName)} invited you to <strong>${esc(workspaceName)}</strong> as <strong>${esc(role)}</strong>. <a href="${workspaceUrl}">Open Workspace</a></p>`;
     return _sendEmailInProcess({ to: toEmail, subject, html });
   },
 
   async sendWelcomeEmail({ toEmail, toName }: any) {
     const dashboardUrl = `${FRONTEND_URL}/assessments`;
-    const displayName = toName || 'there';
+    const displayName = esc(toName) || 'there';
     const subject = 'Welcome to Retrieva — your DORA compliance platform';
     const html = `<!DOCTYPE html>
 <html>
@@ -397,6 +417,10 @@ const local = {
       : '30 days from today';
 
     const subject = `[Action Required] DORA Due Diligence Questionnaire from ${workspaceName}`;
+    // Subject built from raw (plain text); escape before the HTML body below.
+    toName = esc(toName);
+    senderName = esc(senderName);
+    workspaceName = esc(workspaceName);
     const html = `
 <!DOCTYPE html>
 <html>
@@ -454,8 +478,11 @@ const local = {
     const roleLabel =
       { org_admin: 'Admin', analyst: 'Analyst', viewer: 'Viewer' }[
         role as 'org_admin' | 'analyst' | 'viewer'
-      ] || role;
+      ] || esc(role);
     const subject = `${inviterName} invited you to join ${organizationName} on Retrieva`;
+    // Subject built from raw (plain text); escape before the HTML body below.
+    inviterName = esc(inviterName);
+    organizationName = esc(organizationName);
     const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
