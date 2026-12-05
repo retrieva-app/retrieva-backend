@@ -26,6 +26,7 @@ import { sql } from 'drizzle-orm';
 import { providerNodeKindEnum, providerSourceEnum, tierEnum } from './enums.js';
 import { organizations } from './organizations.js';
 import { workspaces } from './workspaces.js';
+import { legalEntities } from './legalEntities.js';
 import { users } from './users.js';
 
 export const providerNodes = pgTable(
@@ -38,6 +39,10 @@ export const providerNodes = pgTable(
     kind: providerNodeKindEnum('kind').notNull(),
     // set when kind = 'workspace' (the assessed vendor this node represents)
     workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
+    // set when this node is an INTRA-GROUP provider — a group legal entity (e.g. HQ) that provides ICT
+    // to its branches (ADR-0007). Non-null ⟺ group provider; the back-ref makes dedup + branch→HQ→vendor
+    // traceability deterministic. onDelete: set null → removing the entity demotes the node, not deletes it.
+    legalEntityId: uuid('legal_entity_id').references(() => legalEntities.id, { onDelete: 'set null' }),
     // normalised identity key (lowercase/trim at the repo layer) — dedup + join key
     canonicalName: text('canonical_name').notNull(),
     displayName: text('display_name').notNull(),
@@ -62,6 +67,8 @@ export const providerNodes = pgTable(
     uniqueIndex('provider_nodes_org_canonical_uniq').on(t.organizationId, t.canonicalName),
     index('provider_nodes_org_idx').on(t.organizationId),
     index('provider_nodes_workspace_idx').on(t.workspaceId),
+    // intra-group provider lookup + per-org dedup by the back-referenced group entity (ADR-0007)
+    uniqueIndex('provider_nodes_org_legal_entity_uniq').on(t.organizationId, t.legalEntityId),
     // Mirrors PROVIDER_TYPES (enums.js). Nullable → NULL allowed.
     check(
       'provider_nodes_provider_type_check',

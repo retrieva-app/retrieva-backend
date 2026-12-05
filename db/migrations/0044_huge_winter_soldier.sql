@@ -1,0 +1,3 @@
+ALTER TABLE "provider_nodes" ADD COLUMN "legal_entity_id" uuid;--> statement-breakpoint
+ALTER TABLE "provider_nodes" ADD CONSTRAINT "provider_nodes_legal_entity_id_legal_entities_id_fk" FOREIGN KEY ("legal_entity_id") REFERENCES "public"."legal_entities"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "provider_nodes_org_legal_entity_uniq" ON "provider_nodes" USING btree ("organization_id","legal_entity_id");

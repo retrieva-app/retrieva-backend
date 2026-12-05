@@ -23,6 +23,20 @@ export class LegalEntityRepository extends BaseDrizzleRepository {
       { orderBy: [asc(legalEntities.name)] }
     );
   }
+
+  /** One legal entity by id within the org + entity scope (null if not found / out of scope). */
+  async findByIdScoped(organizationId: string, id: string) {
+    const rows = await this.find(
+      and(
+        eq(legalEntities.organizationId, organizationId),
+        eq(legalEntities.id, id),
+        entityScopeCondition(legalEntities.organizationId, { action: 'arrangement:read' }),
+        legalEntityScopeCondition(legalEntities.id, { action: 'arrangement:read' })
+      ),
+      { limit: 1 }
+    );
+    return rows[0] ?? null;
+  }
 }
 
 export const legalEntityRepository = new LegalEntityRepository();

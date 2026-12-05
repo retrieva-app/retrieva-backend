@@ -73,6 +73,41 @@ export class ProviderGraphRepository extends BaseDrizzleRepository {
     return node;
   }
 
+  /**
+   * Find-or-create the INTRA-GROUP provider node for a group legal entity (e.g. HQ), deduped per org by
+   * `legal_entity_id` (ADR-0007) so the entity appears as a provider exactly once. `kind='external'` (it
+   * is external to the receiving branch) with `legalEntityId` set = the group-provider marker.
+   */
+  async findOrCreateGroupProviderNode(
+    organizationId: string,
+    { legalEntityId, name, lei = null }: { legalEntityId: string; name: string; lei?: string | null }
+  ) {
+    const existing = await this.db
+      .select()
+      .from(providerNodes)
+      .where(
+        and(
+          eq(providerNodes.organizationId, organizationId),
+          eq(providerNodes.legalEntityId, legalEntityId),
+          entityScopeCondition(providerNodes.organizationId, { action: 'provider:read' })
+        )
+      )
+      .limit(1);
+    if (existing[0]) return existing[0];
+    const [node] = await this.db
+      .insert(providerNodes)
+      .values({
+        organizationId,
+        kind: 'external',
+        legalEntityId,
+        canonicalName: norm(name),
+        displayName: name,
+        lei,
+      })
+      .returning();
+    return node;
+  }
+
   /** Backfill a provider node's LEI / country when captured now but missing before (F1/F4). */
   private async backfillIdentity(existing: any, lei: string | null, country: string | null) {
     const patch: Record<string, unknown> = {};
