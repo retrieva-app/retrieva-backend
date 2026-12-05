@@ -128,6 +128,12 @@ CLAIMS = [
     ("copilot.response-cache", "workflows/copilot-qa.md",
      "Repeated questions hit a Redis cache keyed by question+tenant (workspace, or org:<org>:<entityScopeHash> for the org-wide copilot); live-register-cited answers are skipped and a cache hit still persists the turn.",
      [("services/rag.ts", "_maybeCacheResult + _resolveCacheContext")]),
+    ("copilot.input-injection-guard", "workflows/copilot-qa.md",
+     "Before cache/retrieval/LLM, _guardInput runs a deterministic prompt-injection pre-filter (analyzeForInjection) that BLOCKS conservatively by default (critical pattern = score 100; GUARDRAIL_STRICT_MODE lowers it to 50) so legitimate compliance questions are not refused.",
+     [("services/rag.ts", "_screenInput + _guardInput block line"), ("utils/security/promptInjectionDetector.ts", "analyzeForInjection scored patterns")]),
+    ("copilot.moderation-precheck", "workflows/copilot-qa.md",
+     "A cheap single-label LLM moderation classifier runs after the injection regex for the harmful-content class (sexual/hate/harassment/self-harm/violence/illegal); fail-open (missing model/timeout/error -> not flagged) and benign off-topic passes (handled by the scope prompt).",
+     [("services/rag/inputModeration.ts", "moderateQuestion fail-open single-label"), ("services/rag.ts", "_moderateInput + _getModerationModel")]),
 ]
 
 

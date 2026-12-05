@@ -1,8 +1,8 @@
 {
   "page": "workflows/arrangement-lifecycle.md",
   "okf_version": "0.2",
-  "recordedCommit": "83f57ab",
-  "recordedAt": "2026-12-04",
+  "recordedCommit": "5f87af5",
+  "recordedAt": "2026-12-05",
   "claims": [
     {
       "id": "lifecycle.states",

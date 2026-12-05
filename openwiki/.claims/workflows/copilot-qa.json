@@ -1,8 +1,8 @@
 {
   "page": "workflows/copilot-qa.md",
   "okf_version": "0.2",
-  "recordedCommit": "83f57ab",
-  "recordedAt": "2026-12-04",
+  "recordedCommit": "5f87af5",
+  "recordedAt": "2026-12-05",
   "claims": [
     {
       "id": "copilot.org-wide-scope",
@@ -10,7 +10,7 @@
       "evidence": [
         {
           "path": "services/rag.ts",
-          "blob": "f9cc2ecf3f9b",
+          "blob": "682142caa784",
           "note": "_resolveRetrievalScope"
         },
         {
@@ -31,7 +31,7 @@
         },
         {
           "path": "services/rag.ts",
-          "blob": "f9cc2ecf3f9b",
+          "blob": "682142caa784",
           "note": "_buildWorkflowSourceDoc"
         }
       ]
@@ -69,8 +69,40 @@
       "evidence": [
         {
           "path": "services/rag.ts",
-          "blob": "f9cc2ecf3f9b",
+          "blob": "682142caa784",
           "note": "_maybeCacheResult + _resolveCacheContext"
+        }
+      ]
+    },
+    {
+      "id": "copilot.input-injection-guard",
+      "statement": "Before cache/retrieval/LLM, _guardInput runs a deterministic prompt-injection pre-filter (analyzeForInjection) that BLOCKS conservatively by default (critical pattern = score 100; GUARDRAIL_STRICT_MODE lowers it to 50) so legitimate compliance questions are not refused.",
+      "evidence": [
+        {
+          "path": "services/rag.ts",
+          "blob": "682142caa784",
+          "note": "_screenInput + _guardInput block line"
+        },
+        {
+          "path": "utils/security/promptInjectionDetector.ts",
+          "blob": "766b335f9709",
+          "note": "analyzeForInjection scored patterns"
+        }
+      ]
+    },
+    {
+      "id": "copilot.moderation-precheck",
+      "statement": "A cheap single-label LLM moderation classifier runs after the injection regex for the harmful-content class (sexual/hate/harassment/self-harm/violence/illegal); fail-open (missing model/timeout/error -> not flagged) and benign off-topic passes (handled by the scope prompt).",
+      "evidence": [
+        {
+          "path": "services/rag/inputModeration.ts",
+          "blob": "8bad87188ef2",
+          "note": "moderateQuestion fail-open single-label"
+        },
+        {
+          "path": "services/rag.ts",
+          "blob": "682142caa784",
+          "note": "_moderateInput + _getModerationModel"
         }
       ]
     }
