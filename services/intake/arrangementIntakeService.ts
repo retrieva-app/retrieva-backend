@@ -12,6 +12,7 @@ import {
   assertArrangementProviderValid,
   resolveGroupProviderNode,
 } from '../arrangement/intraGroupProvider.js';
+import { deriveProviderChainForArrangement } from '../arrangement/intraGroupChain.js';
 import {
   legalEntityRepository,
   businessFunctionRepository,
@@ -334,6 +335,12 @@ export async function confirmProposal({
   );
 
   await seedReportabilityDetermination(reportability, arrangement, organizationId, p);
+
+  // RTV-119: for an intra_group arrangement, derive the HQ→vendor chain edge (best-effort; no-op otherwise).
+  await deriveProviderChainForArrangement(
+    { arrangementRepo: arrangements, providerGraphRepo: providerGraph },
+    { organizationId, arrangement }
+  );
 
   await evidence.createDeduped({
     organizationId,

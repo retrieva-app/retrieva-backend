@@ -16,11 +16,13 @@ import {
   roleAssignments,
   legalEntities,
   providerNodes,
+  providerDependencies,
   arrangements,
 } from '../../db/schema/index.js';
 import { confirmProposal } from '../../services/intake/arrangementIntakeService.js';
 import { fanOutIntraGroupProvision } from '../../services/arrangement/intraGroupFanout.js';
 import { buildRegister } from '../../services/registerProjectionService.js';
+import { analyzeOrganization } from '../../services/concentrationService.js';
 import {
   arrangementRepository,
   legalEntityRepository,
@@ -123,5 +125,28 @@ describe('RTV-117 — intra-group fan-out (real pg)', () => {
     const register: any = await runWithEntityScope(scope, () => buildRegister(org.id));
     expect(register.templates.links).toHaveLength(2);
     expect(register.templates.links.every((l: any) => l.masterReference === master.id)).toBe(true);
+
+    // RTV-119: the HQ→Microsoft chain edge was derived during fan-out (idempotent → exactly one).
+    const [hqNode] = await db
+      .select()
+      .from(providerNodes)
+      .where(eq(providerNodes.legalEntityId, hq.id));
+    const edges = await db
+      .select()
+      .from(providerDependencies)
+      .where(eq(providerDependencies.parentNodeId, hqNode.id));
+    expect(edges).toHaveLength(1);
+    expect(edges[0]).toMatchObject({ source: 'extracted', confirmed: true });
+    const [vendorNode] = await db
+      .select()
+      .from(providerNodes)
+      .where(eq(providerNodes.id, edges[0].childNodeId));
+    expect(vendorNode.displayName).toBe('Microsoft');
+
+    // the derived edge is in the CONFIRMED set concentration consumes → the chain rolls up for analysis.
+    const confirmed = await providerGraphRepository.loadConfirmedEdges(org.id);
+    expect(confirmed.some((e: any) => e.parent?.name === 'HQ' && e.child?.name === 'Microsoft')).toBe(true);
+    // concentration analysis runs over the enriched graph without error.
+    await runWithEntityScope(scope, () => analyzeOrganization(org.id));
   });
 });

@@ -6,6 +6,7 @@
  * the missing rows. Composed from injectable repos (no HTTP/DB coupling here → directly testable).
  */
 import { AppError } from '../../utils/index.js';
+import { deriveProviderChainForArrangement } from './intraGroupChain.js';
 
 export interface FanOutDeps {
   arrangementRepo: {
@@ -29,6 +30,8 @@ export interface FanOutDeps {
       org: string,
       args: { legalEntityId: string; name: string; lei?: string | null }
     ) => Promise<any>;
+    edgeExists: (org: string, parentNodeId: string, childNodeId: string) => Promise<boolean>;
+    createEdge: (values: any) => Promise<any>;
   };
   audit?: (entry: any) => Promise<void>;
 }
@@ -120,6 +123,8 @@ async function provisionBranch(
     targetId: created.id,
     metadata: { master: master.id, entity: branch.id, service: master.ictServiceId },
   });
+  // RTV-119: derive the HQ→vendor chain edge so concentration rolls the ultimate provider up.
+  await deriveProviderChainForArrangement(deps, { organizationId, arrangement: created });
   return created.id;
 }
 
