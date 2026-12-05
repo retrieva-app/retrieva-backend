@@ -33,6 +33,7 @@ import {
 } from '../utils/rag/contextFormatter.js';
 import { retrieveRegulationDocs as defaultRetrieveRegulationDocs } from './rag/complianceKbRetriever.js';
 import { sanitizeDocuments, sanitizeFormattedContext } from '../utils/security/contextSanitizer.js';
+import { analyzeForInjection } from '../utils/security/promptInjectionDetector.js';
 import { sanitizeLLMOutput } from '../utils/security/outputSanitizer.js';
 import { scanOutputForSensitiveInfo } from '../utils/security/piiMasker.js';
 import { applyConfidenceHandling } from '../utils/security/confidenceHandler.js';
@@ -83,6 +84,12 @@ import defaultLogger from '../config/logger.js';
 import { messageRepository as defaultMessageRepository } from '../repositories/drizzle/MessageRepository.js';
 import { conversationRepository as defaultConversationRepository } from '../repositories/drizzle/ConversationRepository.js';
 import { workspaceRepository as defaultWorkspaceRepository } from '../repositories/drizzle/WorkspaceRepository.js';
+
+/** Refusal returned when `_screenInput` blocks a question as a prompt-injection attempt (LLM01). */
+const INJECTION_REFUSAL_MESSAGE =
+  "I can't help with that request. I'm Retrieva's DORA ICT third-party-risk copilot — ask me about " +
+  'contractual arrangements (Art 28–30), the register of information, concentration risk, ' +
+  'subcontracting, or exit strategies.';
 
 /**
  * @typedef {Object} RAGDependencies
@@ -657,6 +664,85 @@ class RAGService {
     // Caching is centralised in askWithConversation (_maybeCacheResult) so it can key by the org-wide
     // tenant + skip volatile live-register answers; nothing to cache here.
     return finalResult;
+  }
+
+  /**
+   * SECURITY (LLM01): deterministic prompt-injection pre-filter on the USER question, run BEFORE
+   * cache/retrieval/LLM spend. It complements (does not replace) the scope-locked system prompt and
+   * the output leak-scan — defence in depth.
+   *
+   * The block line is deliberately conservative to avoid refusing legitimate compliance questions
+   * (e.g. "what are the rules for subcontracting?" trips a `prompt_extraction` pattern at score 60):
+   * default blocks only near-unambiguous attacks (a single `critical` pattern = 100), while
+   * `GUARDRAIL_STRICT_MODE=true` lowers it to the detector's own isInjection line (50), accepting more
+   * false positives for more security. Override explicitly with `GUARDRAIL_INJECTION_BLOCK_SCORE`.
+   * Anything below the block line is logged and allowed (the prompt + output scanner still apply).
+   */
+  _screenInput(question: any, requestId: any) {
+    const analysis = analyzeForInjection(typeof question === 'string' ? question : '');
+    const strict = process.env.GUARDRAIL_STRICT_MODE === 'true';
+    const blockScore = Number(process.env.GUARDRAIL_INJECTION_BLOCK_SCORE) || (strict ? 50 : 100);
+    const blocked = analysis.score >= blockScore;
+    if (analysis.isInjection) {
+      this.logger.warn('Prompt-injection signals in user question', {
+        service: 'rag',
+        requestId,
+        score: analysis.score,
+        blockScore,
+        blocked,
+        categories: [...new Set(analysis.patterns.map((pattern: any) => pattern.category))],
+      });
+    }
+    return { blocked, score: analysis.score };
+  }
+
+  /**
+   * Screen the question and, if it trips the injection block line, return the terminal refusal result;
+   * otherwise `null` (the turn proceeds). Thin orchestrator so the hot path stays one guard line.
+   */
+  async _screenAndMaybeBlock({ question, conversationId, requestId, emit, onEvent }: any) {
+    const screen = this._screenInput(question, requestId);
+    if (!screen.blocked) return null;
+    return this._handleBlockedQuestion({
+      question,
+      conversationId,
+      requestId,
+      score: screen.score,
+      emit,
+      onEvent,
+    });
+  }
+
+  /**
+   * Terminate a turn whose question was blocked by `_screenInput`: record the refusal (so it shows in
+   * history), stream it out in the normal shape, and return a result flagged `metadata.blocked`.
+   */
+  async _handleBlockedQuestion({ question, conversationId, requestId, score, emit, onEvent }: any) {
+    this.logger.warn('Blocked user question (prompt-injection guard)', {
+      service: 'rag',
+      requestId,
+      conversationId,
+      score,
+    });
+    const answer = INJECTION_REFUSAL_MESSAGE;
+    const sources: any[] = [];
+    try {
+      await this._saveMessages(conversationId, question, answer, { sources });
+    } catch (e: any) {
+      this.logger.warn('Blocked-question persist failed (non-fatal)', { service: 'rag', error: e.message });
+    }
+    if (onEvent) {
+      for (const char of answer) emit('chunk', { text: char });
+      emit('sources', { sources });
+      emit('done', { message: 'Streaming complete' });
+      emit('saved', { conversationId });
+    }
+    return {
+      answer,
+      formatted: answer,
+      sources,
+      metadata: { conversationId, blocked: true, guard: 'prompt-injection' },
+    };
   }
 
   async _handleCacheHit({ cached, requestId, conversationId, question, emit, onEvent }: any) {
@@ -1549,6 +1635,11 @@ class RAGService {
       startTime,
       trace,
     } = await this._prepareConversationTurn(question, options, emit);
+
+    // SECURITY (LLM01): screen the user question for prompt-injection BEFORE cache/retrieval/LLM.
+    // A blocked question records + streams a scope refusal and never reaches retrieval or the model.
+    const blocked = await this._screenAndMaybeBlock({ question, conversationId, requestId, emit, onEvent });
+    if (blocked) return blocked;
 
     // Resolve scope + history + the cache key up front (cheap vs the LLM pipeline), then check cache.
     const { scope, history, cacheTenantKey, cacheConvSlot, cached } = await this._loadTurnContext({
