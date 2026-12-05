@@ -34,6 +34,7 @@ import {
 import { retrieveRegulationDocs as defaultRetrieveRegulationDocs } from './rag/complianceKbRetriever.js';
 import { sanitizeDocuments, sanitizeFormattedContext } from '../utils/security/contextSanitizer.js';
 import { analyzeForInjection } from '../utils/security/promptInjectionDetector.js';
+import { moderateQuestion } from './rag/inputModeration.js';
 import { sanitizeLLMOutput } from '../utils/security/outputSanitizer.js';
 import { scanOutputForSensitiveInfo } from '../utils/security/piiMasker.js';
 import { applyConfidenceHandling } from '../utils/security/confidenceHandler.js';
@@ -90,6 +91,24 @@ const INJECTION_REFUSAL_MESSAGE =
   "I can't help with that request. I'm Retrieva's DORA ICT third-party-risk copilot — ask me about " +
   'contractual arrangements (Art 28–30), the register of information, concentration risk, ' +
   'subcontracting, or exit strategies.';
+
+/** Refusal returned when the moderation pre-check flags a question as harmful content. */
+const MODERATION_REFUSAL_MESSAGE =
+  "I can't help with that. I'm Retrieva's DORA ICT third-party-risk copilot and can only assist with " +
+  'ICT third-party risk, contractual arrangements (Art 28–30), the register of information, ' +
+  'concentration risk, subcontracting, and exit strategies.';
+
+/**
+ * Strict guardrail mode (tighter injection block line + strict output leak/PII scan). Secure-by-default
+ * in production: an explicit `GUARDRAIL_STRICT_MODE=true|false` always wins; otherwise strict is ON when
+ * `NODE_ENV=production` and OFF elsewhere (dev/test). Single source of truth for every strict consumer.
+ */
+export function isStrictGuardrailMode(): boolean {
+  const flag = process.env.GUARDRAIL_STRICT_MODE;
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  return process.env.NODE_ENV === 'production';
+}
 
 /**
  * @typedef {Object} RAGDependencies
@@ -156,6 +175,7 @@ class RAGService {
   retriever: any;
   vectorStore: any;
   rephraseChain: any;
+  _moderationModel: any;
   _initialized: any;
   _initPromise: any;
 
@@ -583,7 +603,7 @@ class RAGService {
     const sensitiveInfoScan = scanOutputForSensitiveInfo(sanitizedAnswer, {
       maskSensitive: true,
       logDetections: true,
-      strictMode: process.env.GUARDRAIL_STRICT_MODE === 'true',
+      strictMode: isStrictGuardrailMode(),
     });
 
     let text = sanitizedAnswer;
@@ -671,16 +691,17 @@ class RAGService {
    * cache/retrieval/LLM spend. It complements (does not replace) the scope-locked system prompt and
    * the output leak-scan — defence in depth.
    *
-   * The block line is deliberately conservative to avoid refusing legitimate compliance questions
-   * (e.g. "what are the rules for subcontracting?" trips a `prompt_extraction` pattern at score 60):
-   * default blocks only near-unambiguous attacks (a single `critical` pattern = 100), while
-   * `GUARDRAIL_STRICT_MODE=true` lowers it to the detector's own isInjection line (50), accepting more
-   * false positives for more security. Override explicitly with `GUARDRAIL_INJECTION_BLOCK_SCORE`.
+   * The block line is deliberately conservative outside production to avoid refusing legitimate
+   * compliance questions (e.g. "what are the rules for subcontracting?" trips a `prompt_extraction`
+   * pattern at score 60): the lenient line blocks only near-unambiguous attacks (a single `critical`
+   * pattern = 100). Strict mode (`isStrictGuardrailMode` — ON by default in production) lowers it to the
+   * detector's own isInjection line (50), accepting more false positives for more security. Override
+   * explicitly with `GUARDRAIL_INJECTION_BLOCK_SCORE` (or `GUARDRAIL_STRICT_MODE=true|false`).
    * Anything below the block line is logged and allowed (the prompt + output scanner still apply).
    */
   _screenInput(question: any, requestId: any) {
     const analysis = analyzeForInjection(typeof question === 'string' ? question : '');
-    const strict = process.env.GUARDRAIL_STRICT_MODE === 'true';
+    const strict = isStrictGuardrailMode();
     const blockScore = Number(process.env.GUARDRAIL_INJECTION_BLOCK_SCORE) || (strict ? 50 : 100);
     const blocked = analysis.score >= blockScore;
     if (analysis.isInjection) {
@@ -697,34 +718,106 @@ class RAGService {
   }
 
   /**
-   * Screen the question and, if it trips the injection block line, return the terminal refusal result;
-   * otherwise `null` (the turn proceeds). Thin orchestrator so the hot path stays one guard line.
+   * Input guard chain, run BEFORE cache/retrieval/LLM. Returns a terminal refusal result if the question
+   * is blocked, else `null` (the turn proceeds). Two layers, cheapest first:
+   *   1. deterministic prompt-injection pre-filter (`_screenInput`, regex — free, LLM01).
+   *   2. LLM moderation pre-check (`_moderateInput`, one cheap classify call — harmful-content class).
    */
-  async _screenAndMaybeBlock({ question, conversationId, requestId, emit, onEvent }: any) {
+  async _guardInput({ question, conversationId, requestId, emit, onEvent }: any) {
     const screen = this._screenInput(question, requestId);
-    if (!screen.blocked) return null;
-    return this._handleBlockedQuestion({
-      question,
-      conversationId,
-      requestId,
-      score: screen.score,
-      emit,
-      onEvent,
-    });
+    if (screen.blocked) {
+      return this._handleBlockedQuestion({
+        question,
+        conversationId,
+        requestId,
+        score: screen.score,
+        guard: 'prompt-injection',
+        emit,
+        onEvent,
+      });
+    }
+
+    const moderation = await this._moderateInput(question, requestId);
+    if (moderation.flagged) {
+      return this._handleBlockedQuestion({
+        question,
+        conversationId,
+        requestId,
+        answer: MODERATION_REFUSAL_MESSAGE,
+        guard: `moderation:${moderation.category}`,
+        emit,
+        onEvent,
+      });
+    }
+
+    return null;
   }
 
   /**
-   * Terminate a turn whose question was blocked by `_screenInput`: record the refusal (so it shows in
-   * history), stream it out in the normal shape, and return a result flagged `metadata.blocked`.
+   * Lazily build + cache the cheap moderation model (the gateway's cheapest chat tier). Fail-open: if it
+   * can't be created, cache `null` so `moderateQuestion` degrades to not-flagged.
    */
-  async _handleBlockedQuestion({ question, conversationId, requestId, score, emit, onEvent }: any) {
-    this.logger.warn('Blocked user question (prompt-injection guard)', {
+  async _getModerationModel() {
+    if (this._moderationModel !== undefined) return this._moderationModel;
+    try {
+      this._moderationModel = await createLLM({
+        purpose: 'analysis',
+        model: process.env.GUARDRAIL_MODERATION_MODEL || 'tier-standard',
+        temperature: 0,
+        maxTokens: 8,
+      });
+    } catch (e: any) {
+      this.logger.warn('Moderation model unavailable (fail-open)', { service: 'rag', error: e.message });
+      this._moderationModel = null;
+    }
+    return this._moderationModel;
+  }
+
+  /**
+   * LLM moderation pre-check on the user question (harmful-content class). Opt-out with
+   * `GUARDRAIL_MODERATION_ENABLED=false`. Always fail-open (a moderation hiccup never blocks a user).
+   */
+  async _moderateInput(question: any, requestId: any) {
+    if (process.env.GUARDRAIL_MODERATION_ENABLED === 'false') {
+      return { flagged: false, category: null };
+    }
+    const model = await this._getModerationModel();
+    const verdict = await moderateQuestion(question, {
+      model,
+      logger: this.logger,
+      timeoutMs: Number(process.env.GUARDRAIL_MODERATION_TIMEOUT_MS) || 4000,
+    });
+    if (verdict.flagged) {
+      this.logger.warn('Input moderation flagged a question', {
+        service: 'rag',
+        requestId,
+        category: verdict.category,
+      });
+    }
+    return verdict;
+  }
+
+  /**
+   * Terminate a turn blocked by an input guard: record the refusal (so it shows in history), stream it
+   * out in the normal shape, and return a result flagged `metadata.blocked` with the `guard` that fired.
+   */
+  async _handleBlockedQuestion({
+    question,
+    conversationId,
+    requestId,
+    score,
+    answer = INJECTION_REFUSAL_MESSAGE,
+    guard = 'prompt-injection',
+    emit,
+    onEvent,
+  }: any) {
+    this.logger.warn('Blocked user question (input guard)', {
       service: 'rag',
       requestId,
       conversationId,
+      guard,
       score,
     });
-    const answer = INJECTION_REFUSAL_MESSAGE;
     const sources: any[] = [];
     try {
       await this._saveMessages(conversationId, question, answer, { sources });
@@ -741,7 +834,7 @@ class RAGService {
       answer,
       formatted: answer,
       sources,
-      metadata: { conversationId, blocked: true, guard: 'prompt-injection' },
+      metadata: { conversationId, blocked: true, guard },
     };
   }
 
@@ -1636,9 +1729,9 @@ class RAGService {
       trace,
     } = await this._prepareConversationTurn(question, options, emit);
 
-    // SECURITY (LLM01): screen the user question for prompt-injection BEFORE cache/retrieval/LLM.
+    // SECURITY: guard the user question (prompt-injection + moderation) BEFORE cache/retrieval/LLM.
     // A blocked question records + streams a scope refusal and never reaches retrieval or the model.
-    const blocked = await this._screenAndMaybeBlock({ question, conversationId, requestId, emit, onEvent });
+    const blocked = await this._guardInput({ question, conversationId, requestId, emit, onEvent });
     if (blocked) return blocked;
 
     // Resolve scope + history + the cache key up front (cheap vs the LLM pipeline), then check cache.
