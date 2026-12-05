@@ -25,6 +25,8 @@ const okFetch = (html) =>
 const baseDeps = (over = {}) => ({
   enabled: true,
   allowlist: ALLOW,
+  // SSRF DNS-pin resolver stub → a public address, so guardedFetch never touches real DNS in tests.
+  lookupAll: async () => [{ address: '93.184.216.34', family: 4 }],
   propose: vi.fn(async ({ docText }) => ({
     proposal: {
       providerName: 'Notion',

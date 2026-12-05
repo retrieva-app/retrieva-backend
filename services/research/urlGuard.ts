@@ -6,8 +6,9 @@
  * Rules (all must hold): https only · no embedded credentials (user:pass@) · default port only ·
  * host is a NAME (never an IP literal — blocks 169.254.169.254 / 127.0.0.1 / ::1 metadata+loopback
  * SSRF) · host equals or is a subdomain of an allow-listed registrable domain. DNS-rebinding (an
- * allowed name resolving to a private IP) is additionally mitigated at the cluster by the Cilium FQDN
- * egress policy (defence-in-depth) — see the threat model.
+ * allowed name resolving to a private IP) is mitigated at connect time by the in-process DNS-pin in
+ * `dnsGuard.ts` (resolve-and-reject-private + a pinned undici dispatcher) — defence-in-depth, see the
+ * threat model. (This replaces the former cluster Cilium FQDN egress netpol.)
  */
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;

@@ -12,6 +12,7 @@
  */
 import logger from '../../config/logger.js';
 import { isAllowedResearchUrl } from './urlGuard.js';
+import { assertResolvesPublic, pinnedPublicDispatcher, type LookupAllFn } from './dnsGuard.js';
 import { proposeFromAdoptionRequest } from '../intake/adoptionRequestService.js';
 import {
   isVendorResearchEnabled,
@@ -37,6 +38,8 @@ export interface ResearchDeps {
   enabled?: boolean;
   /** injected for tests — defaults to the real adoption proposer */
   propose?: typeof proposeFromAdoptionRequest;
+  /** injected for tests — DNS resolver for the SSRF DNS-pin (defaults to node:dns) */
+  lookupAll?: LookupAllFn;
 }
 
 export class ResearchDisabledError extends Error {
@@ -58,6 +61,17 @@ async function guardedFetch(url: string, deps: ResearchDeps): Promise<string> {
   const timeoutMs = deps.timeoutMs ?? VENDOR_RESEARCH_TIMEOUT_MS;
   const maxBytes = deps.maxBytes ?? VENDOR_RESEARCH_MAX_BYTES;
 
+  // SSRF DNS-pin (defence-in-depth): the allow-list + urlGuard block IP literals and off-list hosts,
+  // but an allow-listed NAME could still resolve to a private IP (DNS rebinding). Resolve first and
+  // reject any non-public address (clean 400), then PIN the connection to a re-validated address so
+  // the socket can never reach a private host even if DNS flips mid-request. (Injected fetchImpl in
+  // tests ignores the dispatcher; the DNS logic is unit-tested directly in dnsGuard.)
+  try {
+    await assertResolvesPublic(new URL(url).hostname, deps.lookupAll);
+  } catch (e) {
+    throw new ResearchUrlRejectedError((e as { reason?: string }).reason || 'host resolution blocked');
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -66,7 +80,8 @@ async function guardedFetch(url: string, deps: ResearchDeps): Promise<string> {
       redirect: 'manual', // we re-validate redirects ourselves (never auto-follow off the allow-list)
       headers: { Accept: 'text/html,application/xhtml+xml', 'User-Agent': 'retrieva-vendor-research/1.0' },
       signal: controller.signal,
-    });
+      dispatcher: pinnedPublicDispatcher(), // pin to a re-validated public IP (undici only; mocks ignore)
+    } as Record<string, unknown>);
     assertFetchable(res, maxBytes);
     const body = await res.text();
     return body.length > maxBytes ? body.slice(0, maxBytes) : body;
