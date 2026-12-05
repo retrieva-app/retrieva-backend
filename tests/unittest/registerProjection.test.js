@@ -79,3 +79,115 @@ describe('RTV-38 register export', () => {
     expect(buf.length).toBeGreaterThan(0);
   });
 });
+
+// ── RTV-118: B_02.03 links + B_04 entities-making-use ────────────────────────
+describe('RTV-118 register projection — links + entities making use', () => {
+  const groupGraph = {
+    legalEntities: [
+      {
+        id: 'hq',
+        name: 'HQ',
+        lei: 'LEI-HQ',
+        country: 'FR',
+        isGroupEntity: true,
+        parentEntityId: null,
+      },
+      {
+        id: 'fr',
+        name: 'Branch-FR',
+        lei: 'LEI-FR',
+        country: 'FR',
+        isGroupEntity: false,
+        parentEntityId: 'hq',
+      },
+      {
+        id: 'de',
+        name: 'Branch-DE',
+        lei: 'LEI-DE',
+        country: 'DE',
+        isGroupEntity: false,
+        parentEntityId: 'hq',
+      },
+    ],
+    businessFunctions: [
+      { id: 'f1', name: 'IT ops', criticalOrImportant: false, legalEntityId: 'fr' },
+    ],
+    ictServices: [{ id: 'm365', name: 'Microsoft 365' }],
+    providerNodes: [
+      {
+        id: 'pmsft',
+        displayName: 'Microsoft',
+        lei: 'LEI-MSFT',
+        providerType: 'cloud',
+        workspaceId: null,
+      },
+      {
+        id: 'phq',
+        displayName: 'HQ',
+        lei: 'LEI-HQ',
+        providerType: null,
+        workspaceId: null,
+        legalEntityId: 'hq',
+      },
+    ],
+    arrangements: [
+      {
+        id: 'master',
+        legalEntityId: 'hq',
+        businessFunctionId: 'f1',
+        providerId: 'pmsft',
+        ictServiceId: 'm365',
+        arrangementType: 'external',
+      },
+      {
+        id: 'subFR',
+        legalEntityId: 'fr',
+        businessFunctionId: 'f1',
+        providerId: 'phq',
+        ictServiceId: 'm365',
+        arrangementType: 'intra_group',
+        masterArrangementId: 'master',
+      },
+      {
+        id: 'subDE',
+        legalEntityId: 'de',
+        businessFunctionId: 'f1',
+        providerId: 'phq',
+        ictServiceId: 'm365',
+        arrangementType: 'intra_group',
+        masterArrangementId: 'master',
+      },
+      // a second FR/m365 arrangement with no master — must NOT create a link and must dedup in B_04
+      {
+        id: 'dupFR',
+        legalEntityId: 'fr',
+        businessFunctionId: 'f1',
+        providerId: 'pmsft',
+        ictServiceId: 'm365',
+        arrangementType: 'external',
+      },
+    ],
+    edges: [],
+  };
+  const reg = assembleRegister(groupGraph);
+
+  it('B_02.03 links: one row per arrangement that derives from a master', () => {
+    expect(reg.templates.links).toHaveLength(2);
+    expect(reg.templates.links.map((l) => l.reference).sort()).toEqual(['subDE', 'subFR']);
+    expect(
+      reg.templates.links.every(
+        (l) =>
+          l.masterReference === 'master' &&
+          l.linkType === 'intra_group_reprovision' &&
+          l.serviceName === 'Microsoft 365'
+      )
+    ).toBe(true);
+  });
+
+  it('B_04 entities making use: deduped per (service, entity)', () => {
+    const emu = reg.templates.entities_making_use;
+    expect(emu).toHaveLength(3); // m365 used by HQ, Branch-FR (deduped), Branch-DE
+    expect(emu.every((r) => r.serviceName === 'Microsoft 365')).toBe(true);
+    expect(emu.map((r) => r.entityName).sort()).toEqual(['Branch-DE', 'Branch-FR', 'HQ']);
+  });
+});

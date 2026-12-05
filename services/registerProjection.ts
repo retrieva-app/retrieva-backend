@@ -127,6 +127,51 @@ function buildSubcontracting(edges: EdgeRow[]) {
   }));
 }
 
+// ── B_02.03: links between contractual arrangements (RTV-118) ────────────────
+// One row per arrangement that DERIVES from a master arrangement (a branch's intra_group row ← HQ's
+// external master). Makes the umbrella relationship explicit instead of inferred from separate rows.
+function buildArrangementLinks(
+  arrangements: Row[],
+  maps: { entityMap: Map<string, Row>; serviceMap: Map<string, Row> }
+) {
+  return arrangements
+    .filter((a: Row) => a.masterArrangementId)
+    .map((a: Row) => ({
+      reference: String(a.id),
+      masterReference: String(a.masterArrangementId),
+      entityName: orNull(maps.entityMap.get(String(a.legalEntityId))?.name),
+      serviceName: orNull(a.ictServiceId ? maps.serviceMap.get(String(a.ictServiceId))?.name : null),
+      linkType: a.arrangementType === 'intra_group' ? 'intra_group_reprovision' : 'related',
+      _ref: `${String(a.id)}←${String(a.masterArrangementId)}`,
+    }));
+}
+
+// ── B_04: entities making use of each ICT service (RTV-118) ───────────────────
+// One row per (ICT service, consuming legal entity) — the regulator's "which entities use this
+// service" view, grouped from the arrangement facts (deduped per service+entity).
+function buildEntitiesMakingUse(
+  arrangements: Row[],
+  maps: { entityMap: Map<string, Row>; serviceMap: Map<string, Row> }
+) {
+  const seen = new Set<string>();
+  const rows: Array<Record<string, unknown>> = [];
+  for (const a of arrangements) {
+    if (!a.ictServiceId) continue;
+    const dedupKey = `${String(a.ictServiceId)}|${String(a.legalEntityId)}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    const entity = maps.entityMap.get(String(a.legalEntityId));
+    rows.push({
+      serviceName: orNull(maps.serviceMap.get(String(a.ictServiceId))?.name),
+      entityName: orNull(entity?.name),
+      entityLei: orNull(entity?.lei),
+      arrangementType: a.arrangementType,
+      _ref: dedupKey,
+    });
+  }
+  return rows;
+}
+
 // ── gaps: required field with a null/empty source (AC-4) ─────────────────────
 function collectGaps(
   templates: Record<string, Array<Record<string, unknown>>>
@@ -195,8 +240,19 @@ export function assembleRegister(graph?: Graph) {
   const b03 = b02.filter((r) => r._isIntraGroup);
   const b05 = buildB05(providerNodes);
   const sub = buildSubcontracting(edges);
+  // ── B_02.03 links + B_04 entities-making-use (RTV-118) ──────────────────────
+  const links = buildArrangementLinks(arrangements, { entityMap, serviceMap });
+  const entitiesMakingUse = buildEntitiesMakingUse(arrangements, { entityMap, serviceMap });
 
-  const templates = { B_01: b01, B_02: b02, B_03: b03, B_05: b05, subcontracting: sub };
+  const templates = {
+    B_01: b01,
+    B_02: b02,
+    B_03: b03,
+    B_05: b05,
+    subcontracting: sub,
+    links,
+    entities_making_use: entitiesMakingUse,
+  };
   const gaps = collectGaps(templates);
 
   return { version: REGISTER_TEMPLATE_VERSION, templates, gaps };

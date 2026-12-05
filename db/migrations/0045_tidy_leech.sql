@@ -1,0 +1,3 @@
+ALTER TABLE "arrangements" ADD COLUMN "master_arrangement_id" uuid;--> statement-breakpoint
+ALTER TABLE "arrangements" ADD CONSTRAINT "arrangements_master_arrangement_id_arrangements_id_fk" FOREIGN KEY ("master_arrangement_id") REFERENCES "public"."arrangements"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "arrangements_master_idx" ON "arrangements" USING btree ("master_arrangement_id");

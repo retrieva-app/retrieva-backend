@@ -9,7 +9,17 @@
 // Isolation: `organization_id` is the RTV-54 entity-isolation scope AND satisfies AC-2's
 // multi-tenant `entity_id` (every arrangement carries it even in single-entity v1). `legal_entity_id`
 // is the ADR dimension FK (AC-1). Both present by design.
-import { pgTable, uuid, text, jsonb, timestamp, index, numeric, date } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  uuid,
+  text,
+  jsonb,
+  timestamp,
+  index,
+  numeric,
+  date,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
 import {
   arrangementTypeEnum,
   dependencyLevelEnum,
@@ -47,6 +57,14 @@ export const arrangements = pgTable(
     // AC-5 — 'intra_group' represents an RT.02.01 B_03 intra-group arrangement (provider is a
     // group entity); default 'external'.
     arrangementType: arrangementTypeEnum('arrangement_type').notNull().default('external'),
+    // RTV-118 (B_02.03 links between contractual arrangements): a subsequent arrangement (typically a
+    // branch's intra_group row) derives from a MASTER arrangement (HQ's external row with the vendor).
+    // Self-ref, nullable (most arrangements stand alone). onDelete: set null → the subsequent row
+    // survives if the master is removed. The fan-out (RTV-117) sets this when generating branch rows.
+    masterArrangementId: uuid('master_arrangement_id').references(
+      (): AnyPgColumn => arrangements.id,
+      { onDelete: 'set null' }
+    ),
     // data classes crossed (e.g. ['pii','claims']) — JSONB array; residency is free text.
     dataClasses: jsonb('data_classes').notNull().default([]),
     dataResidency: text('data_residency').notNull().default(''),
@@ -88,6 +106,7 @@ export const arrangements = pgTable(
     index('arrangements_entity_idx').on(t.legalEntityId),
     index('arrangements_org_idx').on(t.organizationId),
     index('arrangements_service_idx').on(t.ictServiceId),
+    index('arrangements_master_idx').on(t.masterArrangementId), // RTV-118 B_02.03 link traversal
     index('arrangements_lifecycle_idx').on(t.organizationId, t.lifecycleStatus),
   ]
 );
