@@ -36,7 +36,11 @@ wrapper `repo://services/registerProjectionService.ts` reads the live graph and 
 - **B_02** — contractual arrangements (one row per arrangement = the fact), incl. the **B_02.02 contract
   terms** (reference, start/entry-into-force, end date, notice periods, governing-law country), criticality,
   data classes/residency, dependency, exit difficulty, lifecycle status.
-- **B_03** — intra-group arrangements (the subset of B_02 with a group provider).
+- **B_03** — intra-group arrangements (the subset of B_02 with a group provider). An **intra-group**
+  arrangement (HQ provides ICT to a branch) has `arrangement_type='intra_group'` and a **group provider
+  node** — one whose `legal_entity_id` back-references the providing group entity (ADR-0007). The write
+  path (`confirmProposal`) resolves HQ via `resolveGroupProviderNode` and enforces `intra_group ⟺ group
+  provider`; `_isIntraGroup` on B_02 keys off `arrangement_type`.
 - **B_05** — ICT providers (one row per provider identity: LEI, country, type).
 - **subcontracting** — one row per provider→subcontractor edge (nth-party).
 
