@@ -4,6 +4,7 @@ import { contractUploadMiddleware } from '../../middleware/fileUpload.js';
 import {
   listArrangements,
   createArrangement,
+  fanOutArrangement,
   getArrangement,
   getOnboardingDecision,
   updateArrangementContract,
@@ -40,6 +41,7 @@ arrangementsRouter.post(
   contractUploadMiddleware,
   gapCheckContractClauses
 );
+arrangementsRouter.post('/:id/fan-out', authenticate, fanOutArrangement);
 arrangementsRouter.patch('/:id/contract', authenticate, updateArrangementContract);
 arrangementsRouter.get('/:id/lifecycle', authenticate, getLifecycle);
 arrangementsRouter.patch('/:id/lifecycle', authenticate, transitionLifecycle);

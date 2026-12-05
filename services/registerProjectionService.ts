@@ -26,7 +26,10 @@ export { assembleRegister };
  * (human-`reportable` + contracted lifecycle); when OFF (the default) it is byte-identical to the working
  * register (parity). The working register (`getRegister`) calls this WITHOUT `formal` → always unfiltered.
  */
-export async function buildRegister(organizationId: string, opts: { formal?: boolean } = {}) {
+export async function buildRegister(
+  organizationId: string,
+  opts: { formal?: boolean; legalEntityId?: string } = {}
+) {
   const [legalEntities, businessFunctions, ictServices, allArrangements, providerNodes, edges] =
     await Promise.all([
       legalEntityRepository.listByOrg(organizationId),
@@ -37,8 +40,14 @@ export async function buildRegister(organizationId: string, opts: { formal?: boo
       providerGraphRepository.listDependencies(organizationId),
     ]);
 
+  // RTV-120: per-entity register slice — the branch's OWN filed view (facts scoped to its legal entity;
+  // the entity/provider dimensions stay as reference maps). Omitted → consolidated group-wide register.
+  let arrangements = allArrangements as Array<{ id: string; legalEntityId?: string; lifecycleStatus?: string | null }>;
+  if (opts.legalEntityId) {
+    arrangements = arrangements.filter((a) => String(a.legalEntityId) === String(opts.legalEntityId));
+  }
+
   // A4 formal filter — ONLY for the formal export AND only when the cutover flag is ON (else identity).
-  let arrangements = allArrangements as Array<{ id: string; lifecycleStatus?: string | null }>;
   if (opts.formal && cutoverEnabled()) {
     const determinations = (await reportabilityDeterminationRepository.listByOrg(organizationId)) as Array<{
       arrangementId: string;

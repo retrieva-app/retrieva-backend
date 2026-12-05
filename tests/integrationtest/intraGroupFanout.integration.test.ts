@@ -148,5 +148,12 @@ describe('RTV-117 — intra-group fan-out (real pg)', () => {
     expect(confirmed.some((e: any) => e.parent?.name === 'HQ' && e.child?.name === 'Microsoft')).toBe(true);
     // concentration analysis runs over the enriched graph without error.
     await runWithEntityScope(scope, () => analyzeOrganization(org.id));
+
+    // RTV-120: the per-entity register slices to one entity's own facts; the group view is the superset.
+    const hqReg: any = await runWithEntityScope(scope, () => buildRegister(org.id, { legalEntityId: hq.id }));
+    expect(hqReg.templates.B_02.length).toBeGreaterThan(0);
+    expect(hqReg.templates.B_02.every((r: any) => r.entityLei === 'LEI-HQ')).toBe(true);
+    const groupReg: any = await runWithEntityScope(scope, () => buildRegister(org.id));
+    expect(groupReg.templates.B_02.length).toBeGreaterThan(hqReg.templates.B_02.length);
   });
 });

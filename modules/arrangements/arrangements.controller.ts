@@ -26,6 +26,7 @@ import {
   findingRepository,
 } from '../../repositories/index.js';
 import { analyzeOrganization } from '../../services/concentrationService.js';
+import { fanOutIntraGroupProvision } from '../../services/arrangement/intraGroupFanout.js';
 import { buildOnboardingDecision, activationBlockers, buildReadiness } from '../../services/onboarding/onboardingDecision.js';
 import { reopenForReassessment } from '../../services/lifecycle/reopenForReassessment.js';
 
@@ -168,6 +169,27 @@ export const createArrangement = catchAsync(async (req: Request, res: Response) 
   );
   const maps = await loadDimensionMaps(organizationId);
   sendSuccess(res, 201, 'Arrangement created', { arrangement: enrichArrangement(row, maps) });
+});
+
+// POST /api/v1/arrangements/:id/fan-out — reprovision this HQ master arrangement to its branches as
+// linked intra_group arrangements (RTV-117/120). Body: { targetEntityIds?: string[] } (default all).
+export const fanOutArrangement = catchAsync(async (req: Request, res: Response) => {
+  const organizationId = requireOrg(req, res);
+  if (!organizationId) return;
+  const targetEntityIds = Array.isArray(req.body?.targetEntityIds)
+    ? req.body.targetEntityIds.map(String)
+    : undefined;
+  const result = await fanOutIntraGroupProvision(
+    {
+      arrangementRepo: arrangementRepository,
+      legalEntityRepo: legalEntityRepository,
+      businessFunctionRepo: businessFunctionRepository,
+      providerGraphRepo: providerGraphRepository,
+      audit: recordAudit,
+    },
+    { organizationId, masterArrangementId: String(req.params.id), targetEntityIds, userId: req.user!.userId }
+  );
+  sendSuccess(res, 200, `Fanned out to ${result.created.length} branch(es)`, result);
 });
 
 // PATCH /api/v1/arrangements/:id/contract — set arrangement-scoped contract metadata (RTV-gap-1).

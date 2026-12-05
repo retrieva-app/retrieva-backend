@@ -6,6 +6,7 @@ import {
   generateRegisterCsv,
 } from '../../services/registerExportService.js';
 import { RT0201_TEMPLATES } from '../../config/register/rt0201FieldMap.js';
+import { resolveEntityScope } from '../../services/security/entityScope.js';
 
 // The Register is ORG-scoped (spans the firm's whole arrangement graph). Every handler keys off
 // req.user!.organizationId — never a caller-supplied org id — so tenants can't cross. Row-level
@@ -17,13 +18,42 @@ const requireOrg = (req: Request, res: Response) => {
   return id;
 };
 
+/**
+ * RTV-120: resolve the optional `?legalEntityId=` register slice, enforcing the caller's entity scope
+ * (RTV-54) — mirrors the concentration filter. A group/HQ/admin caller may pass any entity (or none →
+ * consolidated group register); an entity-scoped (branch) caller is confined to their OWN entity (a
+ * request for another is 403; omitting it defaults to theirs). `{ ok:false }` after a 403 → bail.
+ */
+async function resolveEntityFilter(
+  req: Request,
+  res: Response
+): Promise<{ ok: boolean; legalEntityId?: string }> {
+  const raw = req.query.legalEntityId;
+  const requested = typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+  const scope = await resolveEntityScope(req.user);
+  const groupWide = scope.platformAdmin || scope.readAcross || scope.legalEntityIds.length === 0;
+  if (groupWide) return { ok: true, legalEntityId: requested };
+  if (requested && !scope.legalEntityIds.includes(requested)) {
+    sendError(res, 403, 'Not permitted to view the register for that legal entity');
+    return { ok: false };
+  }
+  return { ok: true, legalEntityId: requested ?? scope.legalEntityIds[0] };
+}
+
 // GET /api/v1/register — the RT.02.01 read model (templates + gaps), generated on demand from
 // live graph state (ADR §2: "the Register falls out of the graph").
 export const getRegister = catchAsync(async (req: Request, res: Response) => {
   const id = requireOrg(req, res);
   if (!id) return;
-  const register = await buildRegister(id);
-  sendSuccess(res, 200, 'Register of Information (RT.02.01)', register);
+  const f = await resolveEntityFilter(req, res);
+  if (!f.ok) return;
+  const register = await buildRegister(id, { legalEntityId: f.legalEntityId });
+  sendSuccess(
+    res,
+    200,
+    f.legalEntityId ? 'Register of Information (entity-scoped)' : 'Register of Information (RT.02.01)',
+    register
+  );
 });
 
 // GET /api/v1/register/export?format=xlsx|csv[&template=B_02]
@@ -32,9 +62,11 @@ export const getRegister = catchAsync(async (req: Request, res: Response) => {
 export const exportRegister = catchAsync(async (req: Request, res: Response) => {
   const id = requireOrg(req, res);
   if (!id) return;
+  const f = await resolveEntityFilter(req, res);
+  if (!f.ok) return;
   // ADR-0005 A4: the FORMAL RT.02.01 export view. Identical to the working register until the cutover
   // flag is ON (then filtered to formally-reportable arrangements). getRegister stays the working view.
-  const register = await buildRegister(id, { formal: true });
+  const register = await buildRegister(id, { formal: true, legalEntityId: f.legalEntityId });
   const dateStr = new Date().toISOString().slice(0, 10);
   const format = String(req.query.format || 'xlsx').toLowerCase();
 
