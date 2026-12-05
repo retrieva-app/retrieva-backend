@@ -78,8 +78,9 @@ question (records + streams a scope refusal, tagged `metadata.guard`), cheapest 
 
 1. **Prompt-injection pre-filter** (`_screenInput` → `analyzeForInjection`,
    `repo://utils/security/promptInjectionDetector.ts`): deterministic, homoglyph/leet-normalized,
-   scored. **Blocks conservatively by default** (a `critical` pattern = score 100) so legitimate
-   compliance questions aren't refused; `GUARDRAIL_STRICT_MODE=true` lowers the line to 50.
+   scored. **Blocks conservatively outside prod** (a `critical` pattern = score 100) so legitimate
+   compliance questions aren't refused; strict mode (`isStrictGuardrailMode` — ON by default in
+   production, overridable via `GUARDRAIL_STRICT_MODE`) lowers the line to 50.
 2. **Moderation pre-check** (`_moderateInput` → `moderateQuestion`,
    `repo://services/rag/inputModeration.ts`): a cheap single-label LLM classifier for the harmful-content
    class (sexual/hate/harassment/self-harm/violence/illegal). **Fail-open** (missing model/timeout/error ⇒
