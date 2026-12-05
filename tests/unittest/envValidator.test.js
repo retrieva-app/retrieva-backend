@@ -154,4 +154,47 @@ describe('Environment Validator', () => {
       expect(info.port).toBe(3000);
     });
   });
+
+  // Access-control boot guard: ENTITY_ISOLATION_MODE fail-opens to 'off', so a prod deploy that
+  // forgets it would silently lose within-org legal-entity isolation. Require 'enforce' in prod.
+  describe('ENTITY_ISOLATION_MODE (access-control boot guard)', () => {
+    it('fails to boot in production when the mode is unset (fail-open default)', () => {
+      process.env.NODE_ENV = 'production';
+      delete process.env.ENTITY_ISOLATION_MODE;
+
+      const result = validateEnv();
+
+      expect(result.valid).toBe(false);
+      expect(result.errors.some((e) => e.includes('ENTITY_ISOLATION_MODE'))).toBe(true);
+    });
+
+    it('fails to boot in production when the mode is not enforce (off/shadow/unknown)', () => {
+      process.env.NODE_ENV = 'production';
+      for (const mode of ['off', 'shadow', 'bogus']) {
+        process.env.ENTITY_ISOLATION_MODE = mode;
+        const result = validateEnv();
+        expect(result.valid, `mode=${mode}`).toBe(false);
+        expect(result.errors.some((e) => e.includes('ENTITY_ISOLATION_MODE'))).toBe(true);
+      }
+    });
+
+    it('passes in production when the mode is enforce', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.ENTITY_ISOLATION_MODE = 'enforce';
+
+      const result = validateEnv();
+
+      expect(result.errors.some((e) => e.includes('ENTITY_ISOLATION_MODE'))).toBe(false);
+    });
+
+    it('only warns (does not fail) in development when the mode is off', () => {
+      process.env.NODE_ENV = 'development';
+      process.env.ENTITY_ISOLATION_MODE = 'off';
+
+      const result = validateEnv();
+
+      expect(result.errors.some((e) => e.includes('ENTITY_ISOLATION_MODE'))).toBe(false);
+      expect(result.warnings.some((w) => w.includes('ENTITY_ISOLATION_MODE'))).toBe(true);
+    });
+  });
 });

@@ -121,6 +121,27 @@ function validateGroup(
   }
 }
 
+/**
+ * SECURITY (access control): within-org legal-entity (branch) isolation is gated by
+ * ENTITY_ISOLATION_MODE, which FAIL-OPENS to 'off' when unset or unknown (see
+ * services/security/entityScope.ts — "fail-open on config, not data"). Cross-org isolation always
+ * holds, but branch-level isolation silently disappears if a production deploy forgets the var. This
+ * boot-time guard requires 'enforce' in production (error → refuse to start) and warns in dev — so a
+ * missing/wrong value can never silently ship with branch isolation off.
+ */
+function validateIsolationMode(errorWhenMissing: boolean, sink: ValidationSink) {
+  const mode = String(process.env.ENTITY_ISOLATION_MODE || 'off').toLowerCase();
+  if (mode === 'enforce') return;
+  const msg =
+    `ENTITY_ISOLATION_MODE is '${mode}' (not 'enforce') — within-org legal-entity isolation is ` +
+    `NOT enforced (fail-open default). Set ENTITY_ISOLATION_MODE=enforce`;
+  if (errorWhenMissing) {
+    sink.errors.push(msg);
+  } else {
+    sink.warnings.push(`${msg} (required in production)`);
+  }
+}
+
 export function validateEnv(options: { strict?: boolean } = {}) {
   const { strict = false } = options;
   const isProduction = process.env.NODE_ENV === 'production';
@@ -134,6 +155,8 @@ export function validateEnv(options: { strict?: boolean } = {}) {
   validateGroup(REQUIRED_ENV_VARS.llm, 'prodError', isProduction || strict, sink);
   // recommended: warn if missing, error in strict mode.
   validateGroup(REQUIRED_ENV_VARS.recommended, 'warn', strict, sink);
+  // SECURITY: enforce the access-control isolation mode (error in prod/strict, warn in dev).
+  validateIsolationMode(isProduction || strict, sink);
 
   return {
     valid: sink.errors.length === 0,
