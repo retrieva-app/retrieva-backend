@@ -43,9 +43,9 @@ const EMAIL_CONFIG = {
   apiKey: process.env.RESEND_API_KEY,
   from: {
     name: process.env.SMTP_FROM_NAME || 'Retrieva',
-    email: process.env.RESEND_FROM_EMAIL || 'noreply@retrieva.online',
+    email: process.env.RESEND_FROM_EMAIL || 'noreply@retrieva.kanmegne.com',
   },
-  // Optional monitored reply-to (e.g. support@retrieva.online). We send FROM
+  // Optional monitored reply-to (e.g. support@kanmegne.com). We send FROM
   // noreply@ but point replies at a real, routed inbox. Only set when configured.
   replyTo: process.env.RESEND_REPLY_TO || undefined,
 };
