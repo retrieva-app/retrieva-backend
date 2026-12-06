@@ -496,11 +496,9 @@ class RAGService {
       feature: 'rag',
       userId: metadata.userId,
       workspaceId: metadata.workspaceId,
-      // Per-tenant cost attribution in Langfuse when the caller threads it through (forward-compatible;
-      // the containment control is the per-org rate limiter — threading org through the RAG metadata
-      // chain is a tracked follow-up).
+      // Per-tenant LLM-cost attribution in Langfuse (threaded from the request via the metadata chain).
       organizationId: metadata.organizationId,
-      sessionId: metadata.conversationId,
+      sessionId: metadata.sessionId,
     });
 
     // context/responseInstruction are already baked into the system text above.
@@ -1123,6 +1121,9 @@ class RAGService {
     context,
     history,
     conversationId,
+    workspaceId,
+    organizationId,
+    userId,
     onEvent,
     combinedInstruction,
     retrieval,
@@ -1138,6 +1139,10 @@ class RAGService {
       runName: 'rag-query',
       sourcesCount: retrieval.documents.length,
       sessionId: conversationId,
+      // Threaded for per-tenant LLM-cost attribution (org) + user/workspace tags in Langfuse.
+      userId,
+      workspaceId,
+      organizationId,
       onEvent: onEvent || undefined,
       responseInstruction: combinedInstruction,
       langfuseGeneration: answerGen,
@@ -1419,6 +1424,8 @@ class RAGService {
     conversationId,
     requestId,
     workspaceId,
+    organizationId,
+    userId,
     retrieval,
     qdrantFilter,
     searchQuery,
@@ -1434,6 +1441,9 @@ class RAGService {
       context,
       history,
       conversationId,
+      workspaceId,
+      organizationId,
+      userId,
       onEvent,
       combinedInstruction,
       retrieval,
@@ -1792,6 +1802,8 @@ class RAGService {
         conversationId,
         requestId,
         workspaceId,
+        organizationId,
+        userId: options.userId,
         retrieval,
         qdrantFilter,
         searchQuery,
