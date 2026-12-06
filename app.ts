@@ -69,13 +69,15 @@ const app = express();
 // =============================================================================
 // Trust the reverse proxy (DoS / rate-limit correctness)
 // =============================================================================
-// Behind Traefik (local) / Cloudflare+Fly (prod), req.ip is otherwise the PROXY's address, so every
-// IP-keyed limiter (the global backstop + the auth/brute-force limiters) buckets ALL clients together
-// — weakening brute-force protection and letting one client exhaust a shared bucket. Set trust proxy so
-// req.ip is the real client. SAFE by construction — NEVER `true` (that lets any client spoof
-// X-Forwarded-For to bypass per-IP limits). TRUST_PROXY accepts a hop COUNT ("1") or a comma list of
-// trusted proxy IPs/CIDRs; unset → trust only loopback + private ranges (the in-cluster/compose proxy),
-// which cannot be spoofed from the public internet.
+// Behind a reverse proxy, req.ip is otherwise the PROXY's address, so every IP-keyed limiter (the global
+// backstop + the auth/brute-force limiters) buckets ALL clients together — weakening brute-force
+// protection and letting one client exhaust a shared bucket. Set trust proxy so req.ip is the real
+// client. Topology: Traefik is the IMMEDIATE proxy in both envs — dev = Mac compose; planned prod =
+// Contabo VPS where public traffic is internet → Cloudflare Tunnel + Access → cloudflared → Traefik:80
+// → app (shared-infra/docs/production.md). The immediate peer is always Traefik on a private Docker
+// network, so the default preset (loopback + private ranges) trusts it and the real client IP surfaces
+// via the X-Forwarded-For set at the Cloudflare edge. SAFE by construction — NEVER `true` (that lets a
+// client spoof X-Forwarded-For). TRUST_PROXY overrides with a hop COUNT ("1") or a comma CIDR list.
 const trustProxyEnv = process.env.TRUST_PROXY?.trim();
 if (trustProxyEnv) {
   const asNum = Number(trustProxyEnv);
