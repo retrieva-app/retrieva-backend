@@ -12,6 +12,7 @@ import { resolveEntityScope } from '../services/security/entityScope.js';
 import { runWithEntityScope, type EntityScope } from '../db/entityContext.js';
 import { connectPg } from '../config/db.js';
 import logger from '../config/logger.js';
+import { workerSettings, deadLetter } from './resilience.js';
 import type { DiscoveryJobData, DiscoveryRunJobData } from '../types/jobs.js';
 
 connectPg().catch((err: unknown) =>
@@ -116,6 +117,7 @@ const worker = new Worker<DiscoveryJobData>(
   async (job) => processDiscoveryJob(job as Job<DiscoveryRunJobData>),
   {
     connection: redisConnection as unknown as ConnectionOptions,
+    ...workerSettings,
     concurrency: CONCURRENCY,
     lockDuration: 10 * 60 * 1000,
     lockRenewTime: 4 * 60 * 1000,
@@ -123,6 +125,7 @@ const worker = new Worker<DiscoveryJobData>(
 );
 
 worker.on('failed', (job, err) => {
+    void deadLetter('discoveryJobs', job, err);
   logger.error('Discovery job failed', {
     service: 'discovery-worker', jobId: job?.id, error: err instanceof Error ? err.message : String(err),
   });

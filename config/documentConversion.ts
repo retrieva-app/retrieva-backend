@@ -16,6 +16,21 @@
  */
 
 import logger from './logger.js';
+import CircuitBreaker from '../utils/core/circuitBreaker.js';
+
+// Per-endpoint circuit breakers for the external conversion services (Indra / MarkItDown / Docling are
+// independent, so one breaker each — a failing service OPENS and fails fast instead of waiting the full
+// convert timeout every call, until a cool-down probe). A breaker-open error degrades to the caller's
+// local text-only parser fallback (the same path used when a service is unreachable).
+const convBreakers = new Map<string, CircuitBreaker>();
+function convBreaker(key: string): CircuitBreaker {
+  let b = convBreakers.get(key);
+  if (!b) {
+    b = new CircuitBreaker({ failureThreshold: 5, successThreshold: 2, timeout: 60000 });
+    convBreakers.set(key, b);
+  }
+  return b;
+}
 
 const MARKITDOWN_URL =
   process.env.MARKITDOWN_URL || 'http://markitdown-proxy.ai.svc.cluster.local:8000';
@@ -48,11 +63,10 @@ export async function convertViaIndra(buffer: Buffer, fileName: string) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CONVERT_TIMEOUT_MS);
   try {
-    const res = await fetch(`${INDRA_URL}/convert`, {
-      method: 'POST',
-      body: form,
-      signal: controller.signal,
-    });
+    const res = await convBreaker('indra').execute(
+      () => fetch(`${INDRA_URL}/convert`, { method: 'POST', body: form, signal: controller.signal }),
+      'doc-convert:indra'
+    );
     if (!res.ok) throw new Error(`indra convert HTTP ${res.status}`);
     const json = await res.json();
     const md = json?.markdown;
@@ -78,11 +92,10 @@ async function postConvert(baseUrl: string, buffer: Buffer, fileName: string, fi
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CONVERT_TIMEOUT_MS);
   try {
-    const res = await fetch(`${baseUrl}/v1/convert/file`, {
-      method: 'POST',
-      body: form,
-      signal: controller.signal,
-    });
+    const res = await convBreaker(baseUrl).execute(
+      () => fetch(`${baseUrl}/v1/convert/file`, { method: 'POST', body: form, signal: controller.signal }),
+      'doc-convert:markitdown'
+    );
     if (!res.ok) {
       throw new Error(`convert HTTP ${res.status}`);
     }
@@ -171,11 +184,10 @@ export async function convertWithFigures(buffer: Buffer, fileName: string) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CONVERT_TIMEOUT_MS);
   try {
-    const res = await fetch(`${DOCLING_URL}/v1/convert/file`, {
-      method: 'POST',
-      body: form,
-      signal: controller.signal,
-    });
+    const res = await convBreaker(DOCLING_URL).execute(
+      () => fetch(`${DOCLING_URL}/v1/convert/file`, { method: 'POST', body: form, signal: controller.signal }),
+      'doc-convert:docling'
+    );
     if (!res.ok) throw new Error(`docling convert HTTP ${res.status}`);
     const json = await res.json();
     const doc = json?.document || {};

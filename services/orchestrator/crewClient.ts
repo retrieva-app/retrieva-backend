@@ -16,6 +16,7 @@
 // default (`CREW_A2A_ENABLED=false`): the orchestrator uses the in-process engine until the flag flips.
 import { randomUUID } from 'node:crypto';
 import logger from '../../config/logger.js';
+import CircuitBreaker from '../../utils/core/circuitBreaker.js';
 import {
   AssessArrangementRequestSchema,
   AssessArrangementResponseSchema,
@@ -39,6 +40,12 @@ let fetchImpl: typeof fetch | null = null;
 export function __setFetchForTest(fn: typeof fetch | null): void {
   fetchImpl = fn;
 }
+
+// Circuit breaker for the external crew (A2A) service: after repeated failures it OPENS and fails fast
+// (no more 60s-timeout waits per call) until a cool-down, then HALF-OPEN probes recovery. A breaker-open
+// error propagates as a crew failure, which the orchestrator already handles (halt → human, no
+// auto-advance). Bypassed under test (fetchImpl injected) so the module-shared state never couples tests.
+const crewBreaker = new CircuitBreaker({ failureThreshold: 5, successThreshold: 2, timeout: 60000 });
 
 // ── Pure seams (unit-tested without the network) ─────────────────────────────────────────────────
 
@@ -164,12 +171,15 @@ export async function assessViaCrew(request: AssessArrangementRequest): Promise<
     clauses: req.clauses.length,
     evidenceRefs: req.evidenceRefs.length,
   });
-  const res = await (fetchImpl ?? fetch)(CREW_A2A_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(toA2ARequest(req)),
-    signal: AbortSignal.timeout(CREW_A2A_TIMEOUT_MS),
-  });
+  const doFetch = () =>
+    (fetchImpl ?? fetch)(CREW_A2A_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(toA2ARequest(req)),
+      signal: AbortSignal.timeout(CREW_A2A_TIMEOUT_MS),
+    });
+  // Circuit-break the real network path; bypass it under test (injected fetchImpl → no shared state).
+  const res = fetchImpl ? await doFetch() : await crewBreaker.execute(doFetch, 'crew-a2a');
   if (!res.ok) throw new Error(`crew A2A HTTP ${res.status}`);
   const payload = await res.json();
   if (payload?.error) {

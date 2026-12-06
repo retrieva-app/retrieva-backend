@@ -12,8 +12,25 @@ import { getStripe } from '../config/stripe.js';
 import { billingService } from '../services/BillingService.js';
 import { catchAsync, sendError, sendSuccess } from '../utils/index.js';
 import logger from '../config/logger.js';
+import { getDb } from '../config/db.js';
+import { processedWebhookEvents } from '../db/schema/index.js';
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
+
+/**
+ * Idempotency (resilience): Stripe delivers events AT-LEAST-ONCE, so claim the event id before
+ * dispatching. INSERT ... ON CONFLICT DO NOTHING returns a row only on the FIRST delivery; a
+ * duplicate returns nothing → the caller skips it. Prevents a redelivered event from re-applying a
+ * business operation (double subscription change, double email, …).
+ */
+async function claimWebhookEvent(eventId: string, eventType: string): Promise<boolean> {
+  const claimed = await getDb()
+    .insert(processedWebhookEvents)
+    .values({ id: eventId, eventType })
+    .onConflictDoNothing()
+    .returning({ id: processedWebhookEvents.id });
+  return claimed.length > 0;
+}
 
 /**
  * POST /api/v1/billing/portal — create Stripe Customer Portal session
@@ -38,6 +55,26 @@ export async function handleStripeWebhook(req: Request, res: Response) {
       error: (err instanceof Error ? err.message : String(err)),
     });
     return sendError(res, 400, `Webhook Error: ${(err instanceof Error ? err.message : String(err))}`);
+  }
+
+  // Idempotency: dedup Stripe's at-least-once (re)deliveries before touching any business state.
+  try {
+    if (!(await claimWebhookEvent(event.id, event.type))) {
+      logger.info('Stripe webhook duplicate ignored (already processed)', {
+        service: 'billing',
+        eventId: event.id,
+        eventType: event.type,
+      });
+      return res.json({ received: true, duplicate: true });
+    }
+  } catch (err: unknown) {
+    logger.error('Stripe webhook idempotency claim failed', {
+      service: 'billing',
+      eventId: event.id,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    // Fail-safe: if the dedup store is unreachable, still process (at-least-once is better than dropping
+    // a real event) — the handlers are largely set-state/idempotent by nature.
   }
 
   try {

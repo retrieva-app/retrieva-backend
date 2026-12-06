@@ -36,7 +36,8 @@ export const assessmentQueue = new Queue<AssessmentJobData>('assessmentJobs', {
   defaultJobOptions: {
     attempts: 3,
     backoff: {
-      type: 'exponential',
+      // 'custom' → the Worker's jittered backoffStrategy (workers/resilience.ts); delay below = its base.
+      type: 'custom',
       delay: 30000,
     },
     removeOnComplete: {
@@ -58,7 +59,8 @@ export const questionnaireQueue = new Queue<QuestionnaireJobData>('questionnaire
   defaultJobOptions: {
     attempts: 3,
     backoff: {
-      type: 'exponential',
+      // 'custom' → the Worker's jittered backoffStrategy (workers/resilience.ts); delay below = its base.
+      type: 'custom',
       delay: 30000,
     },
     removeOnComplete: {
@@ -84,7 +86,8 @@ export const monitoringQueue = new Queue<MonitoringJobData>('monitoringJobs', {
   defaultJobOptions: {
     attempts: 2,
     backoff: {
-      type: 'exponential',
+      // 'custom' → the Worker's jittered backoffStrategy (workers/resilience.ts); delay below = its base.
+      type: 'custom',
       delay: 60_000,
     },
     removeOnComplete: {
@@ -103,7 +106,8 @@ export const discoveryQueue = new Queue<DiscoveryJobData>('discoveryJobs', {
   defaultJobOptions: {
     attempts: 2,
     backoff: {
-      type: 'exponential',
+      // 'custom' → the Worker's jittered backoffStrategy (workers/resilience.ts); delay below = its base.
+      type: 'custom',
       delay: 30_000,
     },
     removeOnComplete: {
@@ -123,7 +127,8 @@ export const completenessQueue = new Queue<CompletenessJobData>('completenessJob
   defaultJobOptions: {
     attempts: 2,
     backoff: {
-      type: 'exponential',
+      // 'custom' → the Worker's jittered backoffStrategy (workers/resilience.ts); delay below = its base.
+      type: 'custom',
       delay: 30_000,
     },
     removeOnComplete: {
@@ -142,7 +147,8 @@ export const surveillanceQueue = new Queue<SurveillanceJobData>('surveillanceJob
   defaultJobOptions: {
     attempts: 2,
     backoff: {
-      type: 'exponential',
+      // 'custom' → the Worker's jittered backoffStrategy (workers/resilience.ts); delay below = its base.
+      type: 'custom',
       delay: 30_000,
     },
     removeOnComplete: {

@@ -18,6 +18,7 @@ import { runRemediationSlaSweep } from '../services/assessment/remediationRemind
 import { runEvidenceStalenessSweep } from '../services/assessment/evidenceStalenessReminder.js';
 import { runScoreDeteriorationSweep } from '../services/assessment/scoreDeteriorationSweep.js';
 import logger from '../config/logger.js';
+import { workerSettings, deadLetter } from './resilience.js';
 
 /** Run a monitoring sub-sweep fail-safe — one sweep's error must never fail the whole monitoring run. */
 async function safely(name: string, fn: () => Promise<unknown>): Promise<void> {
@@ -68,6 +69,7 @@ const worker = new Worker<MonitoringJobData>(
   },
   {
     connection: redisConnection as unknown as ConnectionOptions,
+    ...workerSettings,
     concurrency: 1,
     lockDuration: 5 * 60 * 1000, // 5 minutes
     lockRenewTime: 2 * 60 * 1000, // Renew every 2 minutes
@@ -82,6 +84,7 @@ worker.on('completed', (job) => {
 });
 
 worker.on('failed', (job, err) => {
+    void deadLetter('monitoringJobs', job, err);
   logger.error('Monitoring job failed', {
     service: 'monitoringWorker',
     jobId: job?.id,

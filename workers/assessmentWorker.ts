@@ -12,6 +12,7 @@ import { assessmentRepository } from '../repositories/index.js';
 import { ingestFile, assessmentCollectionName } from '../services/fileIngestionService.js';
 import { withTenantContext } from '../db/tenantContext.js';
 import logger from '../config/logger.js';
+import { workerSettings, deadLetter } from './resilience.js';
 import { connectPg } from '../config/db.js';
 import type {
   AssessmentJobData,
@@ -229,6 +230,7 @@ const worker = new Worker<AssessmentJobData>(
     }),
   {
     connection: redisConnection as unknown as ConnectionOptions,
+    ...workerSettings,
     concurrency: CONCURRENCY,
     lockDuration: 10 * 60 * 1000, // 10 minutes
     lockRenewTime: 4 * 60 * 1000, // Renew every 4 minutes
@@ -244,6 +246,7 @@ worker.on('completed', (job) => {
 });
 
 worker.on('failed', (job, err) => {
+    void deadLetter('assessmentJobs', job, err);
   logger.error('Assessment job failed', {
     service: 'assessment-worker',
     jobName: job?.name,

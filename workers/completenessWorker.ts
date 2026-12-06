@@ -16,6 +16,7 @@ import { resolveEntityScope } from '../services/security/entityScope.js';
 import { runWithEntityScope, type EntityScope } from '../db/entityContext.js';
 import { connectPg } from '../config/db.js';
 import logger from '../config/logger.js';
+import { workerSettings, deadLetter } from './resilience.js';
 import type { CompletenessJobData, CompletenessRunJobData } from '../types/jobs.js';
 
 connectPg().catch((err: unknown) =>
@@ -164,6 +165,7 @@ const worker = new Worker<CompletenessJobData>(
   },
   {
     connection: redisConnection as unknown as ConnectionOptions,
+    ...workerSettings,
     concurrency: CONCURRENCY,
     lockDuration: 10 * 60 * 1000,
     lockRenewTime: 4 * 60 * 1000,
@@ -171,6 +173,7 @@ const worker = new Worker<CompletenessJobData>(
 );
 
 worker.on('failed', (job, err) => {
+    void deadLetter('completenessJobs', job, err);
   logger.error('Completeness job failed', {
     service: 'completeness-worker', jobId: job?.id, error: err instanceof Error ? err.message : String(err),
   });

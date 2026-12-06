@@ -54,6 +54,8 @@ export * from './evaluations.js';
 // DORA RoI reportability (ADR-0005, A1) — append-only determinations + external CMDB asset references.
 export * from './reportabilityDeterminations.js';
 export * from './cmdbAssetRefs.js';
+// Webhook idempotency (resilience) — dedup at-least-once provider event deliveries (e.g. Stripe).
+export * from './processedWebhookEvents.js';
 export * from './relations.js';
 // Canonical row types inferred from the tables above (RTV-22) — XRow / XInsert.
 export * from './rowTypes.js';

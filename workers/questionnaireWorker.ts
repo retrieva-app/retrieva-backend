@@ -12,6 +12,7 @@ import { vendorQuestionnaireRepository } from '../repositories/index.js';
 import { runScoring } from '../services/questionnaireScorer.js';
 import { withTenantContext } from '../db/tenantContext.js';
 import logger from '../config/logger.js';
+import { workerSettings, deadLetter } from './resilience.js';
 import { connectPg } from '../config/db.js';
 
 connectPg().catch((err) =>
@@ -72,6 +73,7 @@ const worker = new Worker<QuestionnaireJobData>(
     }),
   {
     connection: redisConnection as unknown as ConnectionOptions,
+    ...workerSettings,
     concurrency: CONCURRENCY,
     lockDuration: 10 * 60 * 1000, // 10 minutes
     lockRenewTime: 4 * 60 * 1000, // Renew every 4 minutes
@@ -87,6 +89,7 @@ worker.on('completed', (job) => {
 });
 
 worker.on('failed', async (job, err) => {
+    void deadLetter('questionnaireJobs', job, err);
   logger.error('Questionnaire job failed', {
     service: 'questionnaire-worker',
     jobName: job?.name,
