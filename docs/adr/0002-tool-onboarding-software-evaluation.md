@@ -1,7 +1,13 @@
 # ADR-0002 — "Onboard a new tool" = a software-evaluation workflow, with Retrieva owning the DORA/security/legal spine
 
-- **Status:** Accepted — building (E1 decision pack → E2 evaluation core → E3 legal clause pack → E4 frontend).
-- **Date:** 2026-10-24
+- **Status:** **SUPERSEDED / REMOVED (2026-12-06).** Software-**evaluation** (procurement/sourcing) is
+  out of scope for the core product — DORA Art 28–30 is third-party **risk**, not sourcing. The module
+  had been shipped-but-gated-OFF (`EVALUATIONS_PROCUREMENT_ENABLED`); it is now **deleted** from the
+  codebase (backend module/service/repo/schema + frontend + a DROP migration, 0047). The M2M
+  service-principal *mechanism* it introduced (ADR-0004) is **kept** — it still backs the in-scope
+  reportability module. Re-open this ADR if sourcing is ever brought back into scope.
+- **Original status:** Accepted — building (E1 → E2 → E3 → E4).
+- **Date:** 2026-10-24 (superseded 2026-12-06)
 - **Area:** Third-party ICT onboarding / procurement; DORA Art. 28(4) (pre-contractual assessment) + Art. 30 (contractual clauses) + Art. 29 (concentration). RTV-31/34/36/41.
 
 ## Context

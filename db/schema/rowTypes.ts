@@ -31,8 +31,6 @@ import type {
   auditLog,
   findings,
   risks,
-  evaluations,
-  evaluationCandidates,
   reportabilityDeterminations,
   cmdbAssetRefs,
 } from './index.js';
@@ -87,11 +85,6 @@ export type FindingInsert = typeof findings.$inferInsert;
 export type RiskRow = typeof risks.$inferSelect;
 export type RiskInsert = typeof risks.$inferInsert;
 
-// ── tool-onboarding evaluation (ADR-0002) ───────────────────────────────────
-export type EvaluationRow = typeof evaluations.$inferSelect;
-export type EvaluationInsert = typeof evaluations.$inferInsert;
-export type EvaluationCandidateRow = typeof evaluationCandidates.$inferSelect;
-export type EvaluationCandidateInsert = typeof evaluationCandidates.$inferInsert;
 
 // ── DORA RoI reportability (ADR-0005, A1) ───────────────────────────────────
 export type ReportabilityDeterminationRow = typeof reportabilityDeterminations.$inferSelect;

@@ -29,7 +29,6 @@ import {
   arrangementGraphRouter,
 } from './modules/arrangements/arrangements.routes.js';
 import intakeRoutes from './modules/intake/intake.routes.js';
-import evaluationRoutes from './modules/evaluations/evaluations.routes.js';
 import reportabilityRoutes from './modules/reportability/reportability.routes.js';
 import discoveryRoutes from './modules/discovery/discovery.routes.js';
 import completenessRoutes from './modules/completeness/completeness.routes.js';
@@ -416,15 +415,6 @@ app.use(
   requireActivePlan,
   setEntityContext,
   intakeRoutes
-);
-// Tool-onboarding evaluation (ADR-0002) — compare candidate vendors → select → promote to an
-// arrangement; org+entity-scoped via setEntityContext (RTV-54).
-app.use(
-  '/api/v1/evaluations',
-  optionalPrincipal, // ADR-0004: resolves staff OR the M2M service principal → req.principal
-  requireActivePlan,
-  setEntityContext,
-  evaluationRoutes
 );
 // Reportability determination API (ADR-0005 A3) — human-only decision (SERVICE hard-guarded in the
 // controller); org+entity-scoped via setEntityContext; append-only + attributable.

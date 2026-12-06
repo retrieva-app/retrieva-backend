@@ -49,8 +49,6 @@ export * from './exitArtefacts.js';
 export * from './doraScoreHistory.js';
 // Verified Substitutes Registry (RTV-100) — the curated alternative-provider catalog.
 export * from './substituteProviders.js';
-// Tool-onboarding evaluation (ADR-0002) — compare candidate vendors → promote the winner.
-export * from './evaluations.js';
 // DORA RoI reportability (ADR-0005, A1) — append-only determinations + external CMDB asset references.
 export * from './reportabilityDeterminations.js';
 export * from './cmdbAssetRefs.js';

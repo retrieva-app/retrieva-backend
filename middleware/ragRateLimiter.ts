@@ -208,19 +208,3 @@ export const notificationCountLimiter = rateLimit({
   },
 });
 
-/**
- * Evaluation endpoint limiter (calls external RAGAS service)
- */
-export const evaluationLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000, // 1 hour
-  max: 10, // 10 evaluations per hour
-  message: {
-    status: 'error',
-    message: 'Too many evaluation requests. Please try again later.',
-    retryAfter: '1 hour',
-  },
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => generateKey(req, 'eval:'),
-  validate: { ip: false },
-});

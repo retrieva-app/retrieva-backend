@@ -4,15 +4,12 @@
 // (name/type/owner) for display + reasoning; GLPI/CMDB remains the asset system of record (ADR-0005 §D4,
 // decision #4). A1 adds the table only; A2 (RTV-110) wires the internal-only promotion branch to it.
 import { pgTable, uuid, text, timestamp, index } from 'drizzle-orm/pg-core';
-import { evaluations } from './evaluations.js';
 
 export const cmdbAssetRefs = pgTable(
   'cmdb_asset_refs',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     organizationId: uuid('organization_id').notNull(), // tenant scope
-    // The internal-only evaluation outcome this asset reference came from (nullable; set by A2).
-    evaluationId: uuid('evaluation_id').references(() => evaluations.id, { onDelete: 'set null' }),
     cmdbId: text('cmdb_id').notNull(), // the external CMDB (GLPI) identifier — the source of record
     cmdbUrl: text('cmdb_url'), // deep link into the CMDB
     name: text('name').notNull(), // cached descriptor
@@ -24,8 +21,5 @@ export const cmdbAssetRefs = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
   },
-  (t) => [
-    index('cmdb_asset_refs_org_idx').on(t.organizationId),
-    index('cmdb_asset_refs_evaluation_idx').on(t.evaluationId),
-  ]
+  (t) => [index('cmdb_asset_refs_org_idx').on(t.organizationId)]
 );

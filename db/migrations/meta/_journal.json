@@ -323,6 +323,20 @@
       "when": 1796453669054,
       "tag": "0045_tidy_leech",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796538568207,
+      "tag": "0046_shallow_red_hulk",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796548256062,
+      "tag": "0047_first_spectrum",
+      "breakpoints": true
     }
   ]
 }
