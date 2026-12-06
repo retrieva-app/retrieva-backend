@@ -74,6 +74,7 @@ const verifyWithRotation = (
   for (const secret of secrets) {
     try {
       return jwt.verify(token, secret, {
+        algorithms: ['HS256'], // PIN the algorithm — reject alg:none / alg-confusion (defence-in-depth)
         issuer: 'rag-backend',
         audience: 'rag-api',
       }) as jwt.JwtPayload;
@@ -131,6 +132,7 @@ export const generateAccessToken = (payload: TokenPayload) => {
       },
       ACCESS_TOKEN_SECRET,
       {
+        algorithm: 'HS256', // explicit — matches the pinned verify
         expiresIn: ACCESS_TOKEN_EXPIRY,
         issuer: 'rag-backend',
         audience: 'rag-api',
@@ -159,6 +161,7 @@ export const generateRefreshToken = (payload: TokenPayload) => {
       },
       REFRESH_TOKEN_SECRET,
       {
+        algorithm: 'HS256', // explicit — matches the pinned verify
         expiresIn: REFRESH_TOKEN_EXPIRY,
         issuer: 'rag-backend',
         audience: 'rag-api',

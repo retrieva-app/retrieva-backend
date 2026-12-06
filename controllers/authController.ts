@@ -15,6 +15,15 @@ const getDeviceInfo = (req: Request) => {
 };
 
 /**
+ * F2 (auth hardening): the HttpOnly cookie is the default token transport, so tokens are NOT echoed in
+ * the JSON body for the browser flow (avoids response-body logging + XSS-at-login exposure). A
+ * non-browser API/mobile client that can't hold cookies opts IN explicitly with
+ * `X-Auth-Token-Response: body` to also receive them in the body. Returns `{}` for the cookie flow.
+ */
+const tokenBody = (req: Request, tokens: { accessToken: string; refreshToken: string }) =>
+  req.get('x-auth-token-response') === 'body' ? tokens : {};
+
+/**
  * POST /api/v1/auth/register
  */
 export const register = catchAsync(async (req: Request, res: Response) => {
@@ -38,7 +47,7 @@ export const register = catchAsync(async (req: Request, res: Response) => {
     {
       user,
       needsOrganization,
-      ...tokens,
+      ...tokenBody(req, tokens),
     }
   );
 });
@@ -68,7 +77,7 @@ export const login = catchAsync(async (req: Request, res: Response) => {
 
   sendSuccess(res, 200, 'Login successful', {
     user: result.user,
-    ...result.tokens,
+    ...tokenBody(req, result.tokens),
   });
 });
 
@@ -89,7 +98,7 @@ export const verifyMfa = catchAsync(async (req: Request, res: Response) => {
 
   sendSuccess(res, 200, 'Login successful', {
     user,
-    ...tokens,
+    ...tokenBody(req, tokens),
   });
 });
 
@@ -141,8 +150,7 @@ export const refreshToken = async (req: Request, res: Response, next: NextFuncti
     setAuthCookies(res, { accessToken, refreshToken: newRefreshToken });
 
     sendSuccess(res, 200, 'Token refreshed', {
-      accessToken,
-      refreshToken: newRefreshToken,
+      ...tokenBody(req, { accessToken, refreshToken: newRefreshToken }),
     });
   } catch (err: unknown) {
     // Any refresh failure must also clear cookies so the client doesn't keep

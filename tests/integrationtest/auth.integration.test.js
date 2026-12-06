@@ -111,11 +111,7 @@ vi.mock('../../config/embeddings.js', () => ({
 }));
 
 import app from '../../app.js';
-import {
-  setupTestDatabase,
-  cleanupTestDatabase,
-  clearCollections,
-} from './setup.js';
+import { setupTestDatabase, cleanupTestDatabase, clearCollections } from './setup.js';
 import { userRepository } from '../../repositories/drizzle/UserRepository.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -138,7 +134,8 @@ const VALID_USER = {
 async function registerAndLogin(request, user = VALID_USER) {
   await request.post(`${BASE}/register`).send(user);
   await markVerified(user.email);
-  const res = await request.post(`${BASE}/login`).send({
+  // F2: body tokens are opt-in (cookie is the default) — this helper needs them for Bearer follow-ups.
+  const res = await request.post(`${BASE}/login`).set('X-Auth-Token-Response', 'body').send({
     email: user.email,
     password: user.password,
   });
@@ -177,7 +174,7 @@ beforeEach(async () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('POST /auth/register', () => {
-  it('returns 201 with user, accessToken and refreshToken', async () => {
+  it('returns 201 with user and OMITS tokens from the body by default (F2 — cookie is the transport)', async () => {
     const res = await request.post(`${BASE}/register`).send(VALID_USER);
 
     expect(res.status).toBe(201);
@@ -185,6 +182,18 @@ describe('POST /auth/register', () => {
     expect(res.body.data.user.email).toBe(VALID_USER.email);
     expect(res.body.data.user).not.toHaveProperty('password');
     expect(res.body.data.user).not.toHaveProperty('passwordHash');
+    // F2: the HttpOnly cookie is the transport — tokens are NOT echoed in the body for the browser flow.
+    expect(res.body.data.accessToken).toBeUndefined();
+    expect(res.body.data.refreshToken).toBeUndefined();
+  });
+
+  it('includes body tokens only when a non-browser client opts in (X-Auth-Token-Response: body)', async () => {
+    const res = await request
+      .post(`${BASE}/register`)
+      .set('X-Auth-Token-Response', 'body')
+      .send(VALID_USER);
+
+    expect(res.status).toBe(201);
     expect(res.body.data.accessToken).toBeTruthy();
     expect(res.body.data.refreshToken).toBeTruthy();
   });
@@ -273,9 +282,10 @@ describe('POST /auth/login', () => {
     await markVerified(VALID_USER.email);
   });
 
-  it('returns 200 with accessToken and refreshToken', async () => {
+  it('returns 200 with accessToken and refreshToken (opt-in body delivery)', async () => {
     const res = await request
       .post(`${BASE}/login`)
+      .set('X-Auth-Token-Response', 'body')
       .send({ email: VALID_USER.email, password: VALID_USER.password });
 
     expect(res.status).toBe(200);
@@ -346,7 +356,10 @@ describe('POST /auth/refresh', () => {
   it('returns 200 with new accessToken and refreshToken (body-based token)', async () => {
     const { refreshToken } = await registerAndLogin(request);
 
-    const res = await request.post(`${BASE}/refresh`).send({ refreshToken });
+    const res = await request
+      .post(`${BASE}/refresh`)
+      .set('X-Auth-Token-Response', 'body')
+      .send({ refreshToken });
 
     expect(res.status).toBe(200);
     expect(res.body.data.accessToken).toBeTruthy();
@@ -382,7 +395,10 @@ describe('POST /auth/refresh', () => {
     const { refreshToken: original } = await registerAndLogin(request);
 
     // Legitimate refresh — original is consumed, we get a rotated token
-    const first = await request.post(`${BASE}/refresh`).send({ refreshToken: original });
+    const first = await request
+      .post(`${BASE}/refresh`)
+      .set('X-Auth-Token-Response', 'body')
+      .send({ refreshToken: original });
     expect(first.status).toBe(200);
     const rotated = first.body.data.refreshToken;
 
@@ -464,6 +480,7 @@ describe('POST /auth/logout', () => {
     // Session 2 — second login on the same account
     const loginRes2 = await request
       .post(`${BASE}/login`)
+      .set('X-Auth-Token-Response', 'body')
       .send({ email: user.email, password: user.password });
     const s2RefreshToken = loginRes2.body.data.refreshToken;
 
@@ -536,9 +553,10 @@ describe('Full auth cycle', () => {
     // 2. Verify email (simulate server-side)
     await markVerified(VALID_USER.email);
 
-    // 3. Login
+    // 3. Login (opt in to body tokens — this cycle drives Bearer-authed calls, not the cookie)
     const login = await request
       .post(`${BASE}/login`)
+      .set('X-Auth-Token-Response', 'body')
       .send({ email: VALID_USER.email, password: VALID_USER.password });
     expect(login.status).toBe(200);
     const { accessToken, refreshToken } = login.body.data;
@@ -549,7 +567,10 @@ describe('Full auth cycle', () => {
     expect(me.body.data.user.email).toBe(VALID_USER.email);
 
     // 5. Refresh
-    const refresh = await request.post(`${BASE}/refresh`).send({ refreshToken });
+    const refresh = await request
+      .post(`${BASE}/refresh`)
+      .set('X-Auth-Token-Response', 'body')
+      .send({ refreshToken });
     expect(refresh.status).toBe(200);
     const newAccessToken = refresh.body.data.accessToken;
     const newRefreshToken = refresh.body.data.refreshToken;
