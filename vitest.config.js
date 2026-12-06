@@ -95,7 +95,7 @@ export default defineConfig({
       ENCRYPTION_KEY: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
       // Email service test key (mocked — no real Resend calls)
       RESEND_API_KEY: 'test-resend-key-for-unit-tests',
-      RESEND_FROM_EMAIL: 'noreply@retrieva.online',
+      RESEND_FROM_EMAIL: 'noreply@retrieva.kanmegne.com',
       SMTP_FROM_NAME: 'Retrieva',
       FRONTEND_URL: 'http://localhost:3000',
       // PR-L: disable auth rate limits in unit + integration tests so a single
