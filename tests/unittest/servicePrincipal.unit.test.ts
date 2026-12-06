@@ -50,7 +50,7 @@ describe('resolveServicePrincipal (ADR-0004 M2M verifier) — fail-closed', () =
   });
 
   it('unknown_client when the client_id maps to no SERVICE principal', async () => {
-    verify.mockResolvedValue({ payload: { azp: 'client-x', scope: 'retrieva.evaluations:read' } });
+    verify.mockResolvedValue({ payload: { azp: 'client-x', scope: 'retrieva.reportability:read' } });
     lookup.mockResolvedValue(null);
     expect(await resolveServicePrincipal('t')).toEqual({ ok: false, reason: 'unknown_client' });
   });
@@ -69,7 +69,7 @@ describe('resolveServicePrincipal (ADR-0004 M2M verifier) — fail-closed', () =
 
   it('resolves a bound SERVICE principal on a valid token (scopes parsed; tenant from the mapping)', async () => {
     verify.mockResolvedValue({
-      payload: { azp: 'client-x', scope: 'retrieva.evaluations:read retrieva.evaluations:write' },
+      payload: { azp: 'client-x', scope: 'retrieva.reportability:read retrieva.reportability:write' },
     });
     lookup.mockResolvedValue({ id: 'u1', organizationId: 'o1', isActive: true, principalType: 'SERVICE' });
     expect(await resolveServicePrincipal('t')).toEqual({
@@ -79,7 +79,7 @@ describe('resolveServicePrincipal (ADR-0004 M2M verifier) — fail-closed', () =
         principalId: 'u1',
         clientId: 'client-x',
         organizationId: 'o1',
-        scopes: ['retrieva.evaluations:read', 'retrieva.evaluations:write'],
+        scopes: ['retrieva.reportability:read', 'retrieva.reportability:write'],
       },
     });
   });

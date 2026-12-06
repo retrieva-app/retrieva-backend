@@ -23,8 +23,8 @@ const DENY_ALL = {
 export const setEntityContext = async (req: Request, _res: Response, next: NextFunction) => {
   // ADR-0004: resolve from req.principal when present (a service principal has no req.user) — else
   // fall back to req.user so every other route is unchanged. A SERVICE principal is NEVER promoted to
-  // req.user; its org scope comes from its own role_assignment (service_evaluator @ its org), so
-  // entity isolation applies to M2M evaluation ops exactly as it does to staff.
+  // req.user; its org scope comes from its own role_assignment (@ its org), so entity isolation
+  // applies to M2M ops (in-scope: reportability) exactly as it does to staff.
   const canUser = req.principal
     ? {
         userId: req.principal.principalId,

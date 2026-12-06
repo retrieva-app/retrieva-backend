@@ -16,18 +16,13 @@
 
 // 1.1.0 (RTV-43): added the `risk:manage` verb — remediation-loop progress (open → mitigating →
 // mitigated → closed), kept distinct from `risk:accept` (the formal management-body acceptance).
-// 1.3.0 (ADR-0004): added the `evaluation` resource (read/write/select) + the `service_evaluator`
-// M2M role. BACK-COMPAT: evaluation routes previously had NO can() gate (any authenticated org user
-// could do everything, incl. select). They are now capability-gated — write is entity_admin/
-// group_admin/analyst (+ service_evaluator); `select` (promote-to-arrangement) is entity_admin/
-// group_admin ONLY (provisional — see the `evaluation_decision_maker` follow-up in ADR-0004).
-// Roles not listed are correctly denied; the service role is read/write only, NEVER select (also
-// hard-guarded by principal-type in the controller so inherited/wildcard grants can't bypass it).
+// 1.3.0 (ADR-0004): added the `evaluation` resource + the `service_evaluator` M2M role. REMOVED in
+// 1.7.0 — see below.
 // 1.4.0 (ADR-0005 A3): added the `reportability` resource (`read` broadly; `determine` = the human
 // regulatory decision, a CHECKER action like `risk:accept`). `determine` is granted ONLY to the
 // checker/admin roles (group_admin, entity_admin, group_risk, group_compliance, ict_risk_officer) —
-// NEVER to `analyst` (the maker, SoD) and NEVER to `service_evaluator` (the controller also hard-guards
-// by principal-type so an inherited/wildcard grant can't let a SERVICE identity determine).
+// NEVER to `analyst` (the maker, SoD). The controller also hard-guards `determine` by principal-type
+// so an inherited/wildcard grant can't let a SERVICE identity determine.
 // 1.6.0 (P1b — graduated risk-acceptance delegation): added the escalated acceptance verbs
 // `risk:acceptHigh` + `risk:acceptCritical` to `group_risk`. The required authority to ACCEPT a risk
 // now escalates with severity — low/medium → `risk:accept` (ict_risk_officer); high → `risk:acceptHigh`;
@@ -39,7 +34,14 @@
 // stays with ict_risk_officer/legal, SoD preserved) and `security_officer` (information-security
 // dimension CHECKER: `security:signoff`, parallel to legal's `clause:signoff` and dpo's `privacy:signoff`;
 // classifies security evidence). Both are additive + default-deny for everything not listed.
-export const CAPABILITY_MAP_VERSION = '1.6.0';
+// 1.7.0 (evaluation module removed): dropped the dead `evaluation` resource vocabulary from every role
+// and the now-empty `service_evaluator` M2M role. Software-evaluation (ADR-0002) was deleted as
+// out-of-scope; nothing calls `can('evaluation:…')` any more. The M2M *mechanism* (requirePrincipal,
+// ADR-0004) is kept for the in-scope reportability routes — a SERVICE principal there carries only the
+// capabilities of whatever role it is assigned (today: none provisioned). The `service_evaluator`
+// value survives in the DB role enum (dropping a Postgres enum value is destructive/needless) but is
+// no longer a capability-granting role.
+export const CAPABILITY_MAP_VERSION = '1.7.0';
 
 // Convenience: every resource, read-only (auditor / read roles).
 const READ_ALL = {
@@ -68,7 +70,6 @@ export const CAPABILITIES: Record<string, Record<string, string[]>> = {
     evidence: ['read', 'upload', 'classify', 'delete'],
     arrangement: ['read', 'create', 'edit'],
     register: ['read', 'export'],
-    evaluation: ['read', 'write', 'select'], // ADR-0004 (provisional business selector)
     reportability: ['read', 'determine'], // ADR-0005 A3 (human checker decision)
   },
   group_risk: {
@@ -99,7 +100,6 @@ export const CAPABILITIES: Record<string, Record<string, string[]>> = {
     evidence: ['read', 'upload', 'classify', 'delete'],
     arrangement: ['read', 'create', 'edit'],
     register: ['read', 'export'],
-    evaluation: ['read', 'write', 'select'], // ADR-0004 (provisional business selector)
     reportability: ['read', 'determine'], // ADR-0005 A3 (human checker decision)
   },
   analyst: {
@@ -112,7 +112,6 @@ export const CAPABILITIES: Record<string, Record<string, string[]>> = {
     arrangement: ['read', 'create', 'edit'],
     register: ['read'],
     workspace: ['read'],
-    evaluation: ['read', 'write'], // ADR-0004: maker — evaluate/add/score; NOT select (SoD)
   },
   procurement: {
     // vendor/contract lifecycle MAKER (1.5.0): onboards arrangements + uploads contract evidence.
@@ -134,13 +133,11 @@ export const CAPABILITIES: Record<string, Record<string, string[]>> = {
     risk: ['read', 'accept', 'manage'],
     register: ['read', 'export', 'attest'],
     arrangement: ['read', 'check'],
-    evaluation: ['read'], // ADR-0004: checker — read only
     reportability: ['read', 'determine'], // ADR-0005 A3 (ICT risk checker — management-body delegate)
   },
   legal: {
     ...READ_ALL,
     clause: ['read', 'signoff'],
-    evaluation: ['read'], // ADR-0004
   },
   security_officer: {
     // information-security dimension CHECKER (1.5.0): signs off the security dimension of an
@@ -149,27 +146,23 @@ export const CAPABILITIES: Record<string, Record<string, string[]>> = {
     ...READ_ALL,
     security: ['read', 'signoff'],
     evidence: ['read', 'classify'],
-    evaluation: ['read'], // ADR-0004
   },
   dpo: {
     ...READ_ALL,
     privacy: ['read', 'signoff'],
-    evaluation: ['read'], // ADR-0004
   },
   business_owner: {
     // attests usage/criticality for OWN functions only (row-scoping enforced in RTV-54)
     arrangement: ['read', 'approve'],
     register: ['read', 'attest'],
     finding: ['read'],
-    evaluation: ['read'], // ADR-0004
   },
-  auditor: { ...READ_ALL, privacy: ['read'], evaluation: ['read'] }, // read-only across everything
+  auditor: { ...READ_ALL, privacy: ['read'] }, // read-only across everything
   viewer: {
     assessment: ['read'],
     finding: ['read'],
     arrangement: ['read'],
     workspace: ['read'],
-    evaluation: ['read'], // ADR-0004
   },
 
   // ── external ─────────────────────────────────────────────────────────────────
@@ -178,12 +171,11 @@ export const CAPABILITIES: Record<string, Record<string, string[]>> = {
     evidence: ['upload'],
     questionnaire: ['read', 'answer'],
   },
-  // service principal (ADR-0004) — a governed M2M identity. evaluation READ/WRITE ONLY; it has NO
-  // `evaluation:select` (that + risk/sign-off/approval are human decisions), and the controller adds
-  // a hard principal-type guard so even an inherited/wildcard grant can never let it select.
-  service_evaluator: {
-    evaluation: ['read', 'write'],
-  },
+  // NOTE: the `service_evaluator` M2M role (ADR-0004) was removed in 1.7.0 with the evaluation module —
+  // it granted only the (now-deleted) `evaluation` resource. The M2M *mechanism* (requirePrincipal) is
+  // kept for the in-scope reportability routes; a SERVICE principal there is assigned a normal role and
+  // gets only that role's capabilities. The `service_evaluator` DB enum value is left in place
+  // (dropping a Postgres enum value is destructive) but no longer maps to any capability.
 };
 
 /** Does a single role grant `resource:action` (e.g. 'finding:approve')? */
