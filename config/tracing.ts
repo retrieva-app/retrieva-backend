@@ -159,6 +159,8 @@ interface GetCallbacksOptions {
   runName?: string;
   userId?: string;
   workspaceId?: string;
+  /** Tenant (organization) id — tags LLM cost per tenant so spend is attributable + cappable. */
+  organizationId?: string;
   sessionId?: string;
   feature?: string;
 }
@@ -199,13 +201,19 @@ class LangfuseCallbackHandler extends BaseCallbackHandler {
 
   private ensureTrace() {
     if (this.trace) return this.trace;
-    const { runName, feature = 'unknown', sessionId, userId, workspaceId } = this.opts;
+    const { runName, feature = 'unknown', sessionId, userId, workspaceId, organizationId } = this.opts;
     this.trace = langfuse.trace({
       name: runName || feature,
       sessionId: sessionId || undefined,
       userId: userId || undefined,
-      tags: [`feature:${feature}`, `env:${LF_ENV}`],
-      metadata: { environment: LF_ENV, feature, ...(workspaceId ? { workspaceId } : {}) },
+      // org:<id> tag → per-tenant cost attribution in Langfuse (you can't cap what you can't measure).
+      tags: [`feature:${feature}`, `env:${LF_ENV}`, ...(organizationId ? [`org:${organizationId}`] : [])],
+      metadata: {
+        environment: LF_ENV,
+        feature,
+        ...(workspaceId ? { workspaceId } : {}),
+        ...(organizationId ? { organizationId } : {}),
+      },
     });
     return this.trace;
   }

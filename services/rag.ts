@@ -496,6 +496,10 @@ class RAGService {
       feature: 'rag',
       userId: metadata.userId,
       workspaceId: metadata.workspaceId,
+      // Per-tenant cost attribution in Langfuse when the caller threads it through (forward-compatible;
+      // the containment control is the per-org rate limiter — threading org through the RAG metadata
+      // chain is a tracked follow-up).
+      organizationId: metadata.organizationId,
       sessionId: metadata.conversationId,
     });
 

@@ -6,7 +6,7 @@ import { requireWorkspaceAccess } from '../middleware/workspaceAuth.js';
 import { setEntityContext } from '../middleware/setEntityContext.js';
 import { setTenantContext } from '../db/tenantContext.js';
 import { askQuestionSchema, streamQuestionSchema } from '../validators/schemas.js';
-import { ragQueryLimiter, ragBurstLimiter } from '../middleware/ragRateLimiter.js';
+import { ragQueryLimiter, ragBurstLimiter, ragOrgLimiter } from '../middleware/ragRateLimiter.js';
 import { chatGate } from '../middleware/chatGate.js';
 
 const router = express.Router();
@@ -27,6 +27,7 @@ router.post(
   // chat turn (no pinned workspace) narrows retrieval to their entity's workspaces.
   setEntityContext,
   requireWorkspaceAccess,
+  ragOrgLimiter,
   ragBurstLimiter,
   ragQueryLimiter,
   validateBody(askQuestionSchema),
@@ -45,6 +46,7 @@ router.post(
   setTenantContext,
   setEntityContext,
   requireWorkspaceAccess,
+  ragOrgLimiter,
   ragBurstLimiter,
   ragQueryLimiter,
   validateBody(streamQuestionSchema),

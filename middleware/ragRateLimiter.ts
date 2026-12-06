@@ -22,6 +22,41 @@ function generateKey(req: any, prefix = "") {
 }
 
 /**
+ * Tenant (organization) key — the MOST-specific identifier for a multi-tenant AI SaaS. Per-user limits
+ * don't bound a tenant's AGGREGATE consumption: a tenant's many users (or farmed accounts) can
+ * collectively exhaust the shared LLM budget + backend (noisy-neighbour cost-DoS). The org limiter caps
+ * the whole tenant. Falls back to user/IP when there is no org context yet (pre-onboarding).
+ */
+function orgKey(req: any, prefix = "") {
+  const org = req.user?.organizationId;
+  return org ? `${prefix}org:${org}` : generateKey(req, prefix);
+}
+
+/**
+ * Per-ORGANIZATION limiter for the expensive AI (LLM) endpoints — the tenant-wide aggregate ceiling,
+ * layered ON TOP of the per-user RAG limiter. Cost control is an architectural requirement here: without
+ * it one tenant can drain the shared LLM budget for everyone. Tune via RAG_ORG_HOURLY_MAX.
+ */
+export const ragOrgLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: Number(process.env.RAG_ORG_HOURLY_MAX) || 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => orgKey(req, 'ragorg:'),
+  validate: { ip: false },
+  handler: (req, res) => {
+    logger.warn('RAG org rate limit exceeded', {
+      service: 'rate-limiter',
+      organizationId: (req as { user?: { organizationId?: string } }).user?.organizationId,
+    });
+    res.status(429).json({
+      status: 'error',
+      message: 'Your organization has reached its hourly AI query limit — please try again later.',
+    });
+  },
+});
+
+/**
  * Upload burst limiter (DoS F2): file uploads are held in memory (up to 25MB × 5 = 125MB per request)
  * on a memory-constrained container, so a burst of concurrent uploads can exhaust RAM. This bounds the
  * burst — per-user when authenticated, per-IP for the public token-gated upload forms (IP is the real
