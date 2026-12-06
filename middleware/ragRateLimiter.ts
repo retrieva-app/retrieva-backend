@@ -22,6 +22,28 @@ function generateKey(req: any, prefix = "") {
 }
 
 /**
+ * Upload burst limiter (DoS F2): file uploads are held in memory (up to 25MB × 5 = 125MB per request)
+ * on a memory-constrained container, so a burst of concurrent uploads can exhaust RAM. This bounds the
+ * burst — per-user when authenticated, per-IP for the public token-gated upload forms (IP is the real
+ * client now that trust proxy is set). Complements the multer per-file/-count caps.
+ */
+export const uploadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 6,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => generateKey(req, 'upload:'),
+  validate: { ip: false },
+  handler: (req, res) => {
+    logger.warn('Upload rate limit exceeded', {
+      service: 'rate-limiter',
+      userId: (req as { user?: { userId?: string } }).user?.userId || 'anonymous',
+    });
+    res.status(429).json({ status: 'error', message: 'Too many uploads — please slow down.' });
+  },
+});
+
+/**
  * Strict rate limiter for RAG query endpoints
  * Much lower limits than general API due to expensive LLM operations
  */
@@ -42,7 +64,7 @@ export const ragQueryLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => generateKey(req, 'rag:'),
-  validate: { ip: false, trustProxy: false }, // Disable IP validation warnings
+  validate: { ip: false }, // trust-proxy validation ON (app sets a safe, non-'true' trust proxy)
   handler: (req, res, next, options) => {
     logger.warn('RAG rate limit exceeded', {
       service: 'rate-limiter',
@@ -78,7 +100,7 @@ export const ragStreamLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => generateKey(req, 'stream:'),
-  validate: { ip: false, trustProxy: false },
+  validate: { ip: false },
   handler: (req, res, next, options) => {
     logger.warn('RAG streaming rate limit exceeded', {
       service: 'rate-limiter',
@@ -105,7 +127,7 @@ export const ragBurstLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => generateKey(req, 'burst:'),
-  validate: { ip: false, trustProxy: false },
+  validate: { ip: false },
   handler: (req, res, next, options) => {
     logger.warn('RAG burst limit exceeded', {
       service: 'rate-limiter',
@@ -140,7 +162,7 @@ export const notificationCountLimiter = rateLimit({
   // Use the authenticated user ID so shared IPs (offices, NAT) don't bleed
   // into each other's quota. Falls back to IP when userId is unavailable.
   keyGenerator: (req) => `notif-count:${req.user?.userId || req.ip}`,
-  validate: { ip: false, trustProxy: false, keyGeneratorIpFallback: false },
+  validate: { ip: false, keyGeneratorIpFallback: false },
   handler: (req, res, _next, options) => {
     logger.warn('Notification count rate limit exceeded', {
       service: 'rate-limiter',
@@ -165,5 +187,5 @@ export const evaluationLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => generateKey(req, 'eval:'),
-  validate: { ip: false, trustProxy: false },
+  validate: { ip: false },
 });

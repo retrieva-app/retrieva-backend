@@ -2,6 +2,20 @@ import type { Request, Response, NextFunction } from "express";
 import multer from 'multer';
 import path from 'path';
 import { AppError } from '../utils/index.js';
+import { uploadLimiter } from './ragRateLimiter.js';
+
+/**
+ * Run the upload burst limiter (DoS F2) BEFORE multer parses the body, so a rate-limited request never
+ * buffers its file(s) into memory. If allowed, `proceed` runs the real multer middleware.
+ */
+function withUploadLimit(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+  proceed: () => void,
+): void {
+  uploadLimiter(req as never, res as never, ((err?: unknown) => (err ? next(err as Error) : proceed())) as never);
+}
 
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -87,16 +101,18 @@ const uploadContract = multer({
 
 /** Runs multer for a single `contract` file, converting MulterError → AppError. */
 export function contractUploadMiddleware(req: Request, res: Response, next: NextFunction) {
-  uploadContract(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+  withUploadLimit(req, res, next, () =>
+    uploadContract(req, res, (err) => {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+        }
+        return next(new AppError(`Upload error: ${err.message}`, 400));
       }
-      return next(new AppError(`Upload error: ${err.message}`, 400));
-    }
-    if (err) return next(err);
-    next();
-  });
+      if (err) return next(err);
+      next();
+    }),
+  );
 }
 
 // Bulk estate import (RTV-69) — one CSV/XLSX/XLS spreadsheet, field `estate`. CSV is allowed here
@@ -126,16 +142,18 @@ const uploadEstate = multer({
 
 /** Runs multer for a single `estate` spreadsheet (csv/xlsx/xls), converting MulterError → AppError. */
 export function estateUploadMiddleware(req: Request, res: Response, next: NextFunction) {
-  uploadEstate(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+  withUploadLimit(req, res, next, () =>
+    uploadEstate(req, res, (err) => {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+        }
+        return next(new AppError(`Upload error: ${err.message}`, 400));
       }
-      return next(new AppError(`Upload error: ${err.message}`, 400));
-    }
-    if (err) return next(err);
-    next();
-  });
+      if (err) return next(err);
+      next();
+    }),
+  );
 }
 
 // Generic AI-ingestion discovery (RTV-106) — one CSV/XLSX/XLS export, field `file`. Same allow-list as
@@ -155,16 +173,18 @@ const uploadGenericFile = multer({
 
 /** Runs multer for an OPTIONAL single `file` (csv/xlsx/xls) — generic discovery ingestion (RTV-106). */
 export function genericUploadMiddleware(req: Request, res: Response, next: NextFunction) {
-  uploadGenericFile(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+  withUploadLimit(req, res, next, () =>
+    uploadGenericFile(req, res, (err) => {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+        }
+        return next(new AppError(`Upload error: ${err.message}`, 400));
       }
-      return next(new AppError(`Upload error: ${err.message}`, 400));
-    }
-    if (err) return next(err);
-    next();
-  });
+      if (err) return next(err);
+      next();
+    }),
+  );
 }
 
 /**
@@ -172,19 +192,21 @@ export function genericUploadMiddleware(req: Request, res: Response, next: NextF
  * Place this in the route chain before validateBody and the controller.
  */
 export function assessmentUploadMiddleware(req: Request, res: Response, next: NextFunction) {
-  uploadAssessmentFiles(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+  withUploadLimit(req, res, next, () =>
+    uploadAssessmentFiles(req, res, (err) => {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return next(new AppError(`File too large. Max size is ${MAX_FILE_SIZE_MB}MB`, 400));
+        }
+        if (err.code === 'LIMIT_FILE_COUNT') {
+          return next(
+            new AppError(`Too many files. Max ${MAX_FILES_PER_UPLOAD} files per upload`, 400)
+          );
+        }
+        return next(new AppError(`Upload error: ${err.message}`, 400));
       }
-      if (err.code === 'LIMIT_FILE_COUNT') {
-        return next(
-          new AppError(`Too many files. Max ${MAX_FILES_PER_UPLOAD} files per upload`, 400)
-        );
-      }
-      return next(new AppError(`Upload error: ${err.message}`, 400));
-    }
-    if (err) return next(err);
-    next();
-  });
+      if (err) return next(err);
+      next();
+    }),
+  );
 }

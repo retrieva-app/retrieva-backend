@@ -40,7 +40,7 @@ function makeLimiter({ name, windowMs, max, message }: { name: string; windowMs:
     keyGenerator: (req) => buildRateLimitKey(name, req.ip || "unknown"),
     // We DO normalize IPv6 via ipKeyGenerator (inside buildRateLimitKey), but v8's
     // heuristic can't see it through the helper → disable that specific check.
-    validate: { ip: false, trustProxy: false, keyGeneratorIpFallback: false },
+    validate: { ip: false, keyGeneratorIpFallback: false },
     message: { status: 'fail', message },
     handler: (req, res, _next, options) => {
       logger.warn('Auth rate limit exceeded', {

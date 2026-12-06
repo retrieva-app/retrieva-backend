@@ -11,6 +11,10 @@ import {
 } from '../services/orchestrator/assessmentOrchestrator.js';
 import { sendSuccess } from '../utils/index.js';
 import { emitToOrg } from '../config/realtime.js';
+import { tryAcquire, release } from '../utils/concurrencyGuard.js';
+
+/** Max concurrent INLINE assessment resumes per user (DoS F3 — bounds LLM-gap fan-out on the request). */
+const MAX_INLINE_RESUMES_PER_USER = 2;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -49,6 +53,13 @@ function validateResumeAssessmentRunInput(req: Request):
 export async function resumeAssessmentRunHandler(req: Request, res: Response) {
   const input = validateResumeAssessmentRunInput(req);
   if ('error' in input) return res.status(400).json({ error: input.error });
+  // DoS F3: resume runs the LLM `gap` inline; bound concurrent resumes per user.
+  const guardKey = `assess-resume:${input.organizationId}:${req.user?.userId ?? 'unknown'}`;
+  if (!tryAcquire(guardKey, MAX_INLINE_RESUMES_PER_USER)) {
+    return res.status(429).json({
+      error: 'Too many concurrent assessment runs — wait for one to finish before resuming another.',
+    });
+  }
   try {
     const summary = await resumeAssessmentRun({
       runId: input.runId,
@@ -59,6 +70,8 @@ export async function resumeAssessmentRunHandler(req: Request, res: Response) {
   } catch (e) {
     const status = (e as { status?: number })?.status ?? 500;
     return res.status(status).json({ error: e instanceof Error ? e.message : 'resume failed' });
+  } finally {
+    release(guardKey);
   }
 }
 

@@ -67,6 +67,27 @@ import { piiDetectionMiddleware } from './utils/security/piiMasker.js';
 const app = express();
 
 // =============================================================================
+// Trust the reverse proxy (DoS / rate-limit correctness)
+// =============================================================================
+// Behind Traefik (local) / Cloudflare+Fly (prod), req.ip is otherwise the PROXY's address, so every
+// IP-keyed limiter (the global backstop + the auth/brute-force limiters) buckets ALL clients together
+// — weakening brute-force protection and letting one client exhaust a shared bucket. Set trust proxy so
+// req.ip is the real client. SAFE by construction — NEVER `true` (that lets any client spoof
+// X-Forwarded-For to bypass per-IP limits). TRUST_PROXY accepts a hop COUNT ("1") or a comma list of
+// trusted proxy IPs/CIDRs; unset → trust only loopback + private ranges (the in-cluster/compose proxy),
+// which cannot be spoofed from the public internet.
+const trustProxyEnv = process.env.TRUST_PROXY?.trim();
+if (trustProxyEnv) {
+  const asNum = Number(trustProxyEnv);
+  app.set(
+    'trust proxy',
+    Number.isInteger(asNum) && asNum >= 0 ? asNum : trustProxyEnv.split(',').map((s) => s.trim()),
+  );
+} else {
+  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
+}
+
+// =============================================================================
 // ISSUE #28 FIX: Request ID Tracking for Distributed Tracing
 // =============================================================================
 // Assigns a unique ID to each request for logging and debugging

@@ -12,6 +12,9 @@ import { BaseDrizzleRepository } from './BaseDrizzleRepository.js';
 import { arrangements, findings, providerNodes } from '../../db/schema/index.js';
 import { entityScopeCondition, legalEntityScopeCondition } from '../../services/security/entityScope.js';
 
+/** DoS F4: backstop cap on unpaginated list reads so a single response is never unbounded. */
+const LIST_SAFETY_CAP = 1000;
+
 export class ArrangementRepository extends BaseDrizzleRepository {
   constructor(opts = {}) {
     super(arrangements, opts);
@@ -108,7 +111,9 @@ export class ArrangementRepository extends BaseDrizzleRepository {
         entityScopeCondition(arrangements.organizationId, { action: 'arrangement:read' }),
         legalEntityScopeCondition(arrangements.legalEntityId, { action: 'arrangement:read' })
       ),
-      { orderBy: [desc(arrangements.createdAt)] }
+      // DoS F4: hard safety cap so a single unpaginated response can never be unbounded (newest first).
+      // The UI should paginate; this is the backstop. Same one-liner applies to the other listByOrg reads.
+      { orderBy: [desc(arrangements.createdAt)], limit: LIST_SAFETY_CAP }
     );
   }
 
