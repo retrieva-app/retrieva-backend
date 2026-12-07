@@ -1,5 +1,5 @@
  
-import { getStripe, PRICE_TO_PLAN, STRIPE_STATUS_MAP } from '../config/stripe.js';
+import { getStripe, PRICE_TO_PLAN, STRIPE_STATUS_MAP, priceIdForBand } from '../config/stripe.js';
 import { AppError } from '../utils/index.js';
 import { organizationRepository } from '../repositories/index.js';
 import { emailService } from './emailService.js';
@@ -125,6 +125,7 @@ class BillingService {
 
   async dispatchWebhookEvent(event: any) {
     switch (event.type) {
+      case 'customer.subscription.created':
       case 'customer.subscription.updated':
         return this.handleSubscriptionUpdated(event.data.object);
       case 'customer.subscription.deleted':
@@ -152,6 +153,47 @@ class BillingService {
     const session = await this.stripeFactory().billingPortal.sessions.create({
       customer: org.stripeCustomerId,
       return_url: `${process.env.FRONTEND_URL}/settings/billing`,
+    });
+
+    return { url: session.url };
+  }
+
+  /**
+   * Self-serve Checkout for a Supervised band (starter/growth/scale). Ensures a Stripe customer
+   * carrying the org id (so webhooks can resolve the org), then returns a Checkout Session URL.
+   * Managed/Enterprise are sales-set, so they are NOT pickable here.
+   */
+  async createCheckoutSession(organizationId: string, band: string, customerEmail?: string) {
+    const priceId = priceIdForBand(band);
+    if (!priceId) {
+      throw new AppError(`The "${band}" plan is not available for self-serve checkout yet`, 400);
+    }
+
+    const org = await this.organizationRepo.findById(organizationId);
+    if (!org) throw new AppError('Organization not found', 404);
+    const orgRef = String(org._id || org.id || organizationId);
+
+    let customerId = org.stripeCustomerId;
+    if (!customerId) {
+      const customer = await this.stripeFactory().customers.create({
+        email: customerEmail || undefined,
+        name: org.name,
+        metadata: { organizationId: orgRef },
+      });
+      customerId = customer.id;
+      await this.organizationRepo.updateById(org._id || org.id || organizationId, {
+        stripeCustomerId: customerId,
+      });
+    }
+
+    const session = await this.stripeFactory().checkout.sessions.create({
+      mode: 'subscription',
+      customer: customerId,
+      line_items: [{ price: priceId, quantity: 1 }],
+      client_reference_id: orgRef,
+      allow_promotion_codes: true,
+      success_url: `${process.env.FRONTEND_URL}/settings/billing?checkout=success`,
+      cancel_url: `${process.env.FRONTEND_URL}/settings/billing?checkout=cancel`,
     });
 
     return { url: session.url };

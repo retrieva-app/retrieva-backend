@@ -10,10 +10,11 @@
 
 import express from 'express';
 import { authenticate } from '../middleware/auth.js';
-import { createPortalSession } from '../controllers/billingController.js';
+import { createPortalSession, createCheckoutSession } from '../controllers/billingController.js';
 
 const router = express.Router();
 
 router.post('/portal', authenticate, createPortalSession);
+router.post('/checkout', authenticate, createCheckoutSession);
 
 export default router;

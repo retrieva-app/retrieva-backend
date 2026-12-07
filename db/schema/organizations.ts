@@ -47,7 +47,7 @@ export const organizations = pgTable(
     ),
     check(
       'organizations_plan_check',
-      sql`${t.plan} in ('starter', 'professional', 'business', 'enterprise')`
+      sql`${t.plan} in ('starter', 'growth', 'scale', 'enterprise')`
     ),
   ]
 );

@@ -337,6 +337,13 @@
       "when": 1796548256062,
       "tag": "0047_first_spectrum",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796621245224,
+      "tag": "0048_silent_gamma_corps",
+      "breakpoints": true
     }
   ]
 }

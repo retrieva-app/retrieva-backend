@@ -8,7 +8,7 @@ import type { Request, Response, NextFunction } from "express";
  * @module controllers/billingController
  */
 
-import { getStripe } from '../config/stripe.js';
+import { getStripe, SELF_SERVE_BANDS } from '../config/stripe.js';
 import { billingService } from '../services/BillingService.js';
 import { catchAsync, sendError, sendSuccess } from '../utils/index.js';
 import logger from '../config/logger.js';
@@ -38,6 +38,23 @@ async function claimWebhookEvent(eventId: string, eventType: string): Promise<bo
 export const createPortalSession = catchAsync(async (req: Request, res: Response) => {
   const { url } = await billingService.createPortalSession(req.user!.organizationId as string);
   sendSuccess(res, 200, 'Portal session created', { url });
+});
+
+/**
+ * POST /api/v1/billing/checkout — self-serve Checkout for a Supervised band (starter/growth/scale).
+ * The client picks their band at the end of the trial; Managed/Enterprise are sales-set (not here).
+ */
+export const createCheckoutSession = catchAsync(async (req: Request, res: Response) => {
+  const band = String(req.body?.band || '');
+  if (!(SELF_SERVE_BANDS as readonly string[]).includes(band)) {
+    return sendError(res, 400, `Invalid plan. Choose one of: ${SELF_SERVE_BANDS.join(', ')}`);
+  }
+  const { url } = await billingService.createCheckoutSession(
+    req.user!.organizationId as string,
+    band,
+    req.user!.email,
+  );
+  sendSuccess(res, 200, 'Checkout session created', { url });
 });
 
 /**
