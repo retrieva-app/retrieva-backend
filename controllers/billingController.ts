@@ -41,6 +41,14 @@ export const createPortalSession = catchAsync(async (req: Request, res: Response
 });
 
 /**
+ * GET /api/v1/billing/usage — provider count vs the plan's limit (drives the over-limit upgrade prompt).
+ */
+export const getPlanUsage = catchAsync(async (req: Request, res: Response) => {
+  const usage = await billingService.getPlanUsage(req.user!.organizationId as string);
+  sendSuccess(res, 200, 'Plan usage', usage);
+});
+
+/**
  * POST /api/v1/billing/checkout — self-serve Checkout for a Supervised band (starter/growth/scale).
  * The client picks their band at the end of the trial; Managed/Enterprise are sales-set (not here).
  */

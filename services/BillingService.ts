@@ -1,8 +1,11 @@
  
-import { getStripe, PRICE_TO_PLAN, STRIPE_STATUS_MAP, priceIdForBand } from '../config/stripe.js';
+import { eq, sql } from 'drizzle-orm';
+import { getStripe, PRICE_TO_PLAN, STRIPE_STATUS_MAP, priceIdForBand, PLAN_LIMITS } from '../config/stripe.js';
 import { AppError } from '../utils/index.js';
 import { organizationRepository } from '../repositories/index.js';
 import { emailService } from './emailService.js';
+import { getDb } from '../config/db.js';
+import { arrangements } from '../db/schema/index.js';
 import logger from '../config/logger.js';
 
 function resolvePlan(subscription: any) {
@@ -140,6 +143,23 @@ class BillingService {
         // Silently ignore unhandled event types
         return undefined;
     }
+  }
+
+  /**
+   * Plan usage vs the band's provider limit — drives the "allow + upgrade prompt" enforcement.
+   * We never block adding a provider (an incomplete register is a DORA gap); we surface over-limit.
+   */
+  async getPlanUsage(organizationId: string) {
+    const org = await this.organizationRepo.findById(organizationId);
+    const plan = (org?.plan as keyof typeof PLAN_LIMITS) || 'starter';
+    const rawLimit = PLAN_LIMITS[plan]?.vendors ?? Infinity;
+    const limit = rawLimit === Infinity ? null : rawLimit;
+    const [row] = await getDb()
+      .select({ c: sql<number>`count(*)::int` })
+      .from(arrangements)
+      .where(eq(arrangements.organizationId, organizationId));
+    const providerCount = Number(row?.c ?? 0);
+    return { plan, providerCount, limit, overLimit: limit != null && providerCount > limit };
   }
 
   async createPortalSession(organizationId: string) {
