@@ -41,11 +41,11 @@ class BillingService {
     const planStatus = STRIPE_STATUS_MAP[subscription.status as keyof typeof STRIPE_STATUS_MAP] || 'past_due';
     const trialEndsAt = subscription.trial_end ? new Date(subscription.trial_end * 1000) : null;
 
-    await this.organizationRepo.updateById(org._id, { plan, planStatus, trialEndsAt });
+    await this.organizationRepo.updateById(org.id, { plan, planStatus, trialEndsAt });
 
     this.logger.info('Subscription updated', {
       service: 'billing',
-      orgId: org._id,
+      orgId: org.id,
       plan,
       planStatus,
       trialEndsAt,
@@ -56,9 +56,9 @@ class BillingService {
     const org = await this.findOrgByCustomerId(subscription.customer);
     if (!org) return;
 
-    await this.organizationRepo.updateById(org._id, { planStatus: 'canceled' });
+    await this.organizationRepo.updateById(org.id, { planStatus: 'canceled' });
 
-    this.logger.info('Subscription canceled', { service: 'billing', orgId: org._id });
+    this.logger.info('Subscription canceled', { service: 'billing', orgId: org.id });
   }
 
   async handleTrialWillEnd(subscription: any) {
@@ -83,14 +83,14 @@ class BillingService {
       .catch((err: any) => {
         this.logger.warn('Failed to send trial_will_end email', {
           service: 'billing',
-          orgId: org._id,
+          orgId: org.id,
           error: err.message,
         });
       });
 
     this.logger.info('Trial will end event received', {
       service: 'billing',
-      orgId: org._id,
+      orgId: org.id,
       trialEndsAt,
     });
   }
@@ -101,11 +101,11 @@ class BillingService {
     const org = await this.findOrgByCustomerId(invoice.customer);
     if (!org) return;
 
-    await this.organizationRepo.updateById(org._id, { planStatus: 'active' });
+    await this.organizationRepo.updateById(org.id, { planStatus: 'active' });
 
     this.logger.info('Payment succeeded — plan activated', {
       service: 'billing',
-      orgId: org._id,
+      orgId: org.id,
     });
   }
 
@@ -115,11 +115,11 @@ class BillingService {
     const org = await this.findOrgByCustomerId(invoice.customer);
     if (!org) return;
 
-    await this.organizationRepo.updateById(org._id, { planStatus: 'past_due' });
+    await this.organizationRepo.updateById(org.id, { planStatus: 'past_due' });
 
     this.logger.info('Payment failed — plan set to past_due', {
       service: 'billing',
-      orgId: org._id,
+      orgId: org.id,
     });
   }
 
@@ -171,7 +171,7 @@ class BillingService {
 
     const org = await this.organizationRepo.findById(organizationId);
     if (!org) throw new AppError('Organization not found', 404);
-    const orgRef = String(org._id || org.id || organizationId);
+    const orgRef = String(org.id || org.id || organizationId);
 
     let customerId = org.stripeCustomerId;
     if (!customerId) {
@@ -181,7 +181,7 @@ class BillingService {
         metadata: { organizationId: orgRef },
       });
       customerId = customer.id;
-      await this.organizationRepo.updateById(org._id || org.id || organizationId, {
+      await this.organizationRepo.updateById(org.id || org.id || organizationId, {
         stripeCustomerId: customerId,
       });
     }
