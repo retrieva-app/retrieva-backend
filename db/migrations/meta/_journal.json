@@ -351,6 +351,13 @@
       "when": 1796644264315,
       "tag": "0049_silky_zombie",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796645253907,
+      "tag": "0050_chunky_nova",
+      "breakpoints": true
     }
   ]
 }

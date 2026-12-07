@@ -23,8 +23,17 @@ import { assessmentRepository } from '../repositories/index.js';
 import { workspaceRepository } from '../repositories/index.js';
 import { workspaceMemberRepository } from '../repositories/index.js';
 import { vendorQuestionnaireRepository } from '../repositories/index.js';
+import { ICT_SERVICE_TYPE_CODE_BY_LABEL } from '../db/schema/enums.js';
 
 const INSTITUTION_NAME = process.env.INSTITUTION_NAME || 'Financial Entity';
+
+// ICT-service-type cell — the ITS (2024/2956) reports the identifier S01-S19. Emit "S07: label"
+// (identifier first, still readable). Falls back to the raw value if it is not a known label.
+function svcTypeCell(label: any): string {
+  if (!label) return '';
+  const code = ICT_SERVICE_TYPE_CODE_BY_LABEL[String(label)];
+  return code ? `${code}: ${label}` : String(label);
+}
 
 function fmtDate(d: any) {
   if (!d) return '';
@@ -84,7 +93,7 @@ function providerRow(ws: any, assessment: any, questionnaire: any, concentration
     ws.name,
     str(ws.country),
     (ws.vendorFunctions ?? []).join('; '),
-    str(ws.serviceType),
+    svcTypeCell(ws.serviceType),
     fmtDate(ws.contractStart),
     fmtDate(ws.contractEnd),
     str(ws.vendorTier),

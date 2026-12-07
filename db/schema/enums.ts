@@ -17,34 +17,41 @@ export const principalTypeEnum = pgEnum('principal_type', ['HUMAN', 'SERVICE']);
 export const ORG_INDUSTRIES = ['insurance', 'banking', 'investment', 'payments', 'other'];
 export const ORG_PLANS = ['starter', 'growth', 'scale', 'enterprise'];
 
-// Type of ICT services — aligned to the EBA Register of Information taxonomy
-// (Commission Implementing Regulation (EU) 2024/2956, Annex "Type of ICT services").
-// Stored as the label itself (readable in the register export + UI, no code-mapping layer).
-// NOTE: reconcile the exact wording against the official Annex before a production EBA filing.
-export const SERVICE_TYPES = [
-  'ICT project management',
-  'ICT development',
-  'ICT help desk and first-level support',
-  'ICT security management services',
-  'Provision of data',
-  'Data analysis',
-  'ICT facilities hosting (incl. data centre services)',
-  'Computation',
-  'Non-cloud data storage',
-  'Telecommunications carrier',
-  'Network infrastructure',
-  'Hardware and physical devices',
-  'Software licensing (excl. SaaS)',
-  'ICT operation management (incl. SaaS)',
-  'ICT consulting',
-  'ICT risk management',
-  'Cloud services: IaaS',
-  'Cloud services: PaaS',
-  'Cloud services: SaaS',
-  'Other',
-];
-/** Alias — this is the ICT-service-type taxonomy used on ict_services + workspaces. */
-export const ICT_SERVICE_TYPES = SERVICE_TYPES;
+// Type of ICT services — the CLOSED code list S01-S19 from DORA ITS Annex III
+// (Commission Implementing Regulation (EU) 2024/2956). VERIFIED against the official Annex
+// (2026-12): labels below are the Annex III wording verbatim; there is no "other" bucket.
+// The register of information reports the IDENTIFIER (S01-S19); we store the label for readability
+// and map label -> code at export time (see ICT_SERVICE_TYPE_CODE_BY_LABEL).
+// Note S07 "ICT, facilities and hosting services (excluding Cloud services)" explicitly covers
+// data-centre/colocation hosting incl. utilities (energy, cooling) and physical security.
+export const ICT_SERVICE_TYPES = [
+  { code: 'S01', label: 'ICT project management' },
+  { code: 'S02', label: 'ICT Development' },
+  { code: 'S03', label: 'ICT help desk and first level support' },
+  { code: 'S04', label: 'ICT security management services' },
+  { code: 'S05', label: 'Provision of data' },
+  { code: 'S06', label: 'Data analysis' },
+  { code: 'S07', label: 'ICT, facilities and hosting services (excluding Cloud services)' },
+  { code: 'S08', label: 'Computation' },
+  { code: 'S09', label: 'Non-Cloud Data storage' },
+  { code: 'S10', label: 'Telecom carrier' },
+  { code: 'S11', label: 'Network infrastructure' },
+  { code: 'S12', label: 'Hardware and physical devices' },
+  { code: 'S13', label: 'Software licencing (excluding SaaS)' },
+  { code: 'S14', label: 'ICT operation management (including maintenance)' },
+  { code: 'S15', label: 'ICT Consulting' },
+  { code: 'S16', label: 'ICT Risk management' },
+  { code: 'S17', label: 'Cloud services: IaaS' },
+  { code: 'S18', label: 'Cloud services: PaaS' },
+  { code: 'S19', label: 'Cloud services: SaaS' },
+] as const;
+
+/** Allowed stored values (the labels) — the CHECK on ict_services + workspaces uses this. */
+export const SERVICE_TYPES = ICT_SERVICE_TYPES.map((s) => s.label);
+/** Label -> S-code, for the register export (ITS reports the identifier S01-S19). */
+export const ICT_SERVICE_TYPE_CODE_BY_LABEL: Record<string, string> = Object.fromEntries(
+  ICT_SERVICE_TYPES.map((s) => [s.label, s.code]),
+);
 
 export const orgPlanStatusEnum = pgEnum('org_plan_status', [
   'trialing',
