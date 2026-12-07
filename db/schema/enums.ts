@@ -15,8 +15,36 @@ export const principalTypeEnum = pgEnum('principal_type', ['HUMAN', 'SERVICE']);
 // so new industries/plans/service-types don't need an ALTER TYPE migration. The
 // allowed value sets live next to those columns as CHECK constraints (+ Zod validation).
 export const ORG_INDUSTRIES = ['insurance', 'banking', 'investment', 'payments', 'other'];
-export const ORG_PLANS = ['starter', 'professional', 'business', 'enterprise'];
-export const SERVICE_TYPES = ['cloud', 'software', 'data', 'network', 'other'];
+export const ORG_PLANS = ['starter', 'growth', 'scale', 'enterprise'];
+
+// Type of ICT services — aligned to the EBA Register of Information taxonomy
+// (Commission Implementing Regulation (EU) 2024/2956, Annex "Type of ICT services").
+// Stored as the label itself (readable in the register export + UI, no code-mapping layer).
+// NOTE: reconcile the exact wording against the official Annex before a production EBA filing.
+export const SERVICE_TYPES = [
+  'ICT project management',
+  'ICT development',
+  'ICT help desk and first-level support',
+  'ICT security management services',
+  'Provision of data',
+  'Data analysis',
+  'ICT facilities hosting (incl. data centre services)',
+  'Computation',
+  'Non-cloud data storage',
+  'Telecommunications carrier',
+  'Network infrastructure',
+  'Hardware and physical devices',
+  'Software licensing (excl. SaaS)',
+  'ICT operation management (incl. SaaS)',
+  'ICT consulting',
+  'ICT risk management',
+  'Cloud services: IaaS',
+  'Cloud services: PaaS',
+  'Cloud services: SaaS',
+  'Other',
+];
+/** Alias — this is the ICT-service-type taxonomy used on ict_services + workspaces. */
+export const ICT_SERVICE_TYPES = SERVICE_TYPES;
 
 export const orgPlanStatusEnum = pgEnum('org_plan_status', [
   'trialing',

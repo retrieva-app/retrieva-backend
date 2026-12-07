@@ -344,6 +344,13 @@
       "when": 1796621245224,
       "tag": "0048_silent_gamma_corps",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796644264315,
+      "tag": "0049_silky_zombie",
+      "breakpoints": true
     }
   ]
 }

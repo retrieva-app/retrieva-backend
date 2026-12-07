@@ -21,9 +21,13 @@ import {
   workspaceMemberRoleEnum,
   memberStatusEnum,
   doraRatingEnum,
+  SERVICE_TYPES,
 } from './enums.js';
 import { users } from './users.js';
 import { organizations } from './organizations.js';
+
+// Literal IN-list for the CHECK (shared taxonomy); CHECK cannot use bind params, so inline the labels.
+const SERVICE_TYPE_IN = SERVICE_TYPES.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ');
 
 export const workspaces = pgTable(
   'workspaces',
@@ -81,7 +85,7 @@ export const workspaces = pgTable(
     // Mirrors SERVICE_TYPES (enums.js). Nullable → NULL is allowed.
     check(
       'workspaces_service_type_check',
-      sql`${t.serviceType} is null or ${t.serviceType} in ('cloud', 'software', 'data', 'network', 'other')`
+      sql`${t.serviceType} is null or ${t.serviceType} in (${sql.raw(SERVICE_TYPE_IN)})`
     ),
   ]
 );

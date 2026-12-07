@@ -6,6 +6,11 @@ import { pgTable, uuid, text, timestamp, index, check } from 'drizzle-orm/pg-cor
 import { sql } from 'drizzle-orm';
 import { organizations } from './organizations.js';
 import { providerNodes } from './providerDependencies.js';
+import { SERVICE_TYPES } from './enums.js';
+
+// Literal IN-list for the CHECK (built from the shared taxonomy). CHECK constraints cannot use bind
+// params, so inline the quoted labels (apostrophes doubled for SQL).
+const SERVICE_TYPE_IN = SERVICE_TYPES.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ');
 
 export const ictServices = pgTable(
   'ict_services',
@@ -32,7 +37,7 @@ export const ictServices = pgTable(
     index('ict_services_provider_idx').on(t.providerId),
     check(
       'ict_services_service_type_check',
-      sql`${t.serviceType} is null or ${t.serviceType} in ('cloud', 'software', 'data', 'network', 'other')`
+      sql`${t.serviceType} is null or ${t.serviceType} in (${sql.raw(SERVICE_TYPE_IN)})`
     ),
   ]
 );
