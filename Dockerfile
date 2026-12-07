@@ -1,14 +1,14 @@
 # =============================================================================
 # Backend Dockerfile - Multi-stage build for production
 # =============================================================================
-# Uses node:20-slim (Debian/glibc) instead of node:20-alpine (musl libc).
-# node:20-slim (glibc) is kept for broad native-module compatibility
+# Uses node:22-slim (Debian/glibc) instead of node:20-alpine (musl libc).
+# node:22-slim (glibc) is kept for broad native-module compatibility
 # (OTel instrumentations + build deps). Sentry was removed 2026-11-28.
 
 # -----------------------------------------------------------------------------
 # Stage 1: Dependencies
 # -----------------------------------------------------------------------------
-FROM node:20-slim AS deps
+FROM node:22-slim AS deps
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN npm ci --legacy-peer-deps
 # -----------------------------------------------------------------------------
 # Stage 2: Production Dependencies Only
 # -----------------------------------------------------------------------------
-FROM node:20-slim AS prod-deps
+FROM node:22-slim AS prod-deps
 
 WORKDIR /app
 
@@ -36,7 +36,7 @@ RUN npm ci --legacy-peer-deps --only=production
 # -----------------------------------------------------------------------------
 # Stage 3: Production Runner
 # -----------------------------------------------------------------------------
-FROM node:20-slim AS runner
+FROM node:22-slim AS runner
 
 WORKDIR /app
 
@@ -63,7 +63,7 @@ USER expressjs
 EXPOSE 3007
 
 # Health check — use node (always available) instead of curl/wget which are
-# not included in node:20-slim by default.
+# not included in node:22-slim by default.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD node -e "require('http').get('http://localhost:3007/health',(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 
