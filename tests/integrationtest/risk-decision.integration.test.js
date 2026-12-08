@@ -170,6 +170,7 @@ async function createAndLoginUser(request, userData) {
   await userRepository.markEmailVerified(user.id);
   const loginRes = await request
     .post(`${AUTH_BASE}/login`)
+    .set('X-Auth-Token-Response', 'body')
     .send({ email: userData.email, password: userData.password });
   return { token: loginRes.body.data.accessToken, userId: user.id.toString() };
 }

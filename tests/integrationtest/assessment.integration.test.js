@@ -172,8 +172,10 @@ async function createAndLoginUser(request, userData) {
   const user = await userRepository.findByEmail(userData.email);
   await userRepository.markEmailVerified(user.id);
 
+  // F2: body tokens are opt-in (cookie is the default) — opt in so the Bearer follow-ups work.
   const loginRes = await request
     .post(`${AUTH_BASE}/login`)
+    .set('X-Auth-Token-Response', 'body')
     .send({ email: userData.email, password: userData.password });
 
   return {
@@ -279,10 +281,12 @@ describe('Assessment API Integration Tests', () => {
   });
 
   describe('Workspace access', () => {
-    it('GET /assessments returns 403 for user without workspace', async () => {
-      // user2 has no workspace membership
+    it('GET /assessments returns an empty list for a user with no workspace', async () => {
+      // user2 has no workspace membership → the list is scoped to their workspaces (none),
+      // so the correct response is 200 with an empty list, not 403.
       const res = await request.get(ASSESSMENT_BASE).set('Authorization', `Bearer ${user2Token}`);
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(200);
+      expect(res.body.data.assessments).toEqual([]);
     });
   });
 
@@ -419,7 +423,7 @@ describe('Assessment API Integration Tests', () => {
 
     beforeEach(async () => {
       // Seed one assessment directly in the DB
-        const doc = await assessmentRepository.createUnscoped({
+      const doc = await assessmentRepository.createUnscoped({
         workspaceId,
         name: 'Seeded Assessment',
         vendorName: 'Seed Vendor',
@@ -457,7 +461,7 @@ describe('Assessment API Integration Tests', () => {
     });
 
     it('filters by status', async () => {
-        await assessmentRepository.createUnscoped({
+      await assessmentRepository.createUnscoped({
         workspaceId,
         name: 'Complete Assessment',
         vendorName: 'Done Vendor',
@@ -496,7 +500,7 @@ describe('Assessment API Integration Tests', () => {
     let assessmentId;
 
     beforeEach(async () => {
-        const doc = await assessmentRepository.createUnscoped({
+      const doc = await assessmentRepository.createUnscoped({
         workspaceId,
         name: 'Detail Assessment',
         vendorName: 'Detail Vendor',
@@ -566,7 +570,7 @@ describe('Assessment API Integration Tests', () => {
     let assessmentId;
 
     beforeEach(async () => {
-        const doc = await assessmentRepository.createUnscoped({
+      const doc = await assessmentRepository.createUnscoped({
         workspaceId,
         name: 'To Delete',
         vendorName: 'Delete Vendor',
@@ -587,7 +591,7 @@ describe('Assessment API Integration Tests', () => {
       expect(res.body.status).toBe('success');
 
       // Verify it's actually deleted in the DB
-        const doc = await assessmentRepository.findByIdUnscoped(assessmentId);
+      const doc = await assessmentRepository.findByIdUnscoped(assessmentId);
       expect(doc).toBeNull();
     });
 

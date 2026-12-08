@@ -29,7 +29,8 @@ import {
 export const FIXTURE = {
   provider: { canonicalName: 'microsoft', displayName: 'Microsoft', providerType: 'cloud' },
   subcontractor: { canonicalName: 'openai', displayName: 'OpenAI', providerType: 'ai_ml' },
-  service: { name: 'Azure', serviceType: 'cloud' },
+  // EBA ICT-service-type label (the CHECK added in migration 0049/0050 rejects the old 'cloud' token).
+  service: { name: 'Azure', serviceType: 'Cloud services: IaaS' },
   entities: {
     france: { name: 'Ktayl France', country: 'FR' },
     belgium: { name: 'Ktayl Belgium', country: 'BE' },

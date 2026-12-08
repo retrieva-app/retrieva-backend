@@ -161,6 +161,7 @@ describe('Conversation API Integration Tests', () => {
 
     const login1 = await request
       .post(`${AUTH_BASE}/login`)
+      .set('X-Auth-Token-Response', 'body')
       .send({ email: testUser.email, password: testUser.password });
     if (login1.status !== 200) {
       throw new Error(`Failed to login user 1: ${JSON.stringify(login1.body)}`);
@@ -175,6 +176,7 @@ describe('Conversation API Integration Tests', () => {
 
     const login2 = await request
       .post(`${AUTH_BASE}/login`)
+      .set('X-Auth-Token-Response', 'body')
       .send({ email: testUser2.email, password: testUser2.password });
     user2Token = login2.body.data.accessToken;
 

@@ -154,6 +154,7 @@ describe('RAG API Integration Tests', () => {
 
     const loginRes = await request
       .post(`${AUTH_BASE}/login`)
+      .set('X-Auth-Token-Response', 'body')
       .send({ email: testUser.email, password: testUser.password });
     userToken = loginRes.body.data.accessToken;
 
@@ -244,6 +245,7 @@ describe('RAG API Integration Tests', () => {
       await markVerified(newUser.email);
       const loginRes = await request
         .post(`${AUTH_BASE}/login`)
+        .set('X-Auth-Token-Response', 'body')
         .send({ email: newUser.email, password: newUser.password });
       const otherToken = loginRes.body.data.accessToken;
 
@@ -440,6 +442,7 @@ describe('RAG API Integration Tests', () => {
 
       const loginRes = await request
         .post(`${AUTH_BASE}/login`)
+        .set('X-Auth-Token-Response', 'body')
         .send({ email: otherUser.email, password: otherUser.password });
       const otherToken = loginRes.body.data.accessToken;
 

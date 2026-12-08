@@ -69,6 +69,9 @@ export const uploadLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => generateKey(req, 'upload:'),
   validate: { ip: false },
+  // Disabled in integration tests (RATE_LIMIT_DISABLED=true) so a suite's many uploads
+  // don't exhaust the 6/min budget and start getting 429s (mirrors AUTH_RATE_LIMIT_DISABLED).
+  skip: () => process.env.RATE_LIMIT_DISABLED === 'true',
   handler: (req, res) => {
     logger.warn('Upload rate limit exceeded', {
       service: 'rate-limiter',

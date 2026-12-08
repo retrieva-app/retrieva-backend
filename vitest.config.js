@@ -101,6 +101,9 @@ export default defineConfig({
       // PR-L: disable auth rate limits in unit + integration tests so a single
       // test suite doesn't blow past per-IP caps and start getting 429s.
       AUTH_RATE_LIMIT_DISABLED: 'true',
+      // Same for the upload/RAG limiters (e.g. assessment POST = 6/min) so a suite's
+      // many requests don't hit 429 and fail downstream assertions (enqueue, etc.).
+      RATE_LIMIT_DISABLED: 'true',
     },
   },
 });

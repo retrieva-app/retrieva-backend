@@ -107,10 +107,13 @@ export const createTestUser = async (app, userData = TEST_CONFIG.TEST_USER) => {
   if (u) await userRepository.markEmailVerified(u.id);
 
   // Login to get tokens
-  const loginRes = await request.post(`${TEST_CONFIG.API_BASE}/auth/login`).send({
-    email: userData.email,
-    password: userData.password,
-  });
+  const loginRes = await request
+    .post(`${TEST_CONFIG.API_BASE}/auth/login`)
+    .set('X-Auth-Token-Response', 'body')
+    .send({
+      email: userData.email,
+      password: userData.password,
+    });
 
   if (loginRes.status !== 200) {
     throw new Error(`Failed to login test user: ${JSON.stringify(loginRes.body)}`);
