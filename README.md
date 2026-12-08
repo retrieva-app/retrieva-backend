@@ -1,18 +1,18 @@
 # retrieva-backend
 
-[![CI](https://github.com/andrelair-platform/retrieva-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/andrelair-platform/retrieva-backend/actions/workflows/ci.yml)
+[![CI](https://github.com/retrieva-app/retrieva-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/retrieva-app/retrieva-backend/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/Node-20-blue)](https://nodejs.org)
 [![Supply chain: cosign](https://img.shields.io/badge/supply%20chain-cosign%20signed-green)](https://github.com/sigstore/cosign)
 
 > The Retrieva backend — a Node/ESM Express API providing the evidence-grounded RAG and DORA
-> third-party-risk (TPRM) assessment engine behind [Retrieva](https://github.com/andrelair-platform/retrieva),
+> third-party-risk (TPRM) assessment engine behind [Retrieva](https://github.com/retrieva-app/retrieva),
 > a real **DORA-compliance product** (fundable SaaS). Runs on PostgreSQL + Drizzle, Qdrant,
 > Redis/BullMQ, and LangChain through the LiteLLM gateway, with Langfuse tracing. Deploy it via the
 > one-command `docker-compose` stack (self-host) or the managed target (Vercel + Fly.io + Neon).
 
-**Frontend repo:** <https://github.com/andrelair-platform/retrieva>
-**Docs:** <https://andrelair-platform.github.io/retrieva/>
+**Frontend repo:** <https://github.com/retrieva-app/retrieva>
+**Docs:** <https://retrieva-app.github.io/retrieva/>
 
 ---
 
@@ -33,15 +33,15 @@ Split out of the Retrieva monorepo (RFC #474): the frontend stays in `retrieva`,
 lives here and releases independently.
 
 Product-level **C4 container view** (this backend + the frontend + datastores + governed AI platform),
-generated from code ([`retrieva/docs/diagrams/retrieva_container.py`](https://github.com/andrelair-platform/retrieva/blob/main/docs/diagrams/retrieva_container.py), mingrammer `diagrams`):
+generated from code ([`retrieva/docs/diagrams/retrieva_container.py`](https://github.com/retrieva-app/retrieva/blob/main/docs/diagrams/retrieva_container.py), mingrammer `diagrams`):
 
-![Retrieva — C4 container view](https://raw.githubusercontent.com/andrelair-platform/retrieva/main/docs/static/img/architecture/retrieva-container.png)
+![Retrieva — C4 container view](https://raw.githubusercontent.com/retrieva-app/retrieva/main/docs/static/img/architecture/retrieva-container.png)
 
 Delivery pipeline for this repo:
 
 ```
  push main ──▶ GitHub Actions (build.yml)
-              │ build ─▶ ghcr.io/andrelair-platform/retrieva-backend:<sha>
+              │ build ─▶ ghcr.io/retrieva-app/retrieva-backend:<sha>
               │ cosign keyless sign + CycloneDX SBOM (main)
               ▼
         deploy: docker-compose (self-host)  OR  Fly.io (managed) — same image
@@ -156,4 +156,4 @@ relative imports need explicit `.js` extensions even in `.ts` source.
 
 ## License
 
-[MIT](LICENSE) © andrelair-platform
+[MIT](LICENSE) © retrieva-app
