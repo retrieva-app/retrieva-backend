@@ -22,9 +22,15 @@ let vqRepo;
 let userId;
 let wsA;
 let wsB;
+let orgA;
+let orgB;
 
 const ctxA = (fn) => withTenantContext({ workspaceId: wsA.id, userId }, fn);
 const ctxB = (fn) => withTenantContext({ workspaceId: wsB.id, userId }, fn);
+// Conversations are ORGANIZATION-scoped (tenantKey=organizationId) — the org-wide DORA Copilot —
+// so isolation is between organizations, not workspaces; the context must carry organizationId.
+const ctxOrgA = (fn) => withTenantContext({ organizationId: orgA.id, userId }, fn);
+const ctxOrgB = (fn) => withTenantContext({ organizationId: orgB.id, userId }, fn);
 
 describe('Tenant-scoped Drizzle repos (RTV-49 pt4)', () => {
   beforeAll(async () => {
@@ -49,27 +55,31 @@ describe('Tenant-scoped Drizzle repos (RTV-49 pt4)', () => {
       .values({ email: `u-${Math.random().toString(36).slice(2)}@x.io`, password: 'h', name: 'n' })
       .returning();
     userId = u.id;
-    await db.insert(organizations).values({ name: 'Org', ownerId: u.id });
+    [orgA] = await db.insert(organizations).values({ name: 'Org A', ownerId: u.id }).returning();
+    [orgB] = await db.insert(organizations).values({ name: 'Org B', ownerId: u.id }).returning();
     [wsA] = await db.insert(workspaces).values({ name: 'A', userId }).returning();
     [wsB] = await db.insert(workspaces).values({ name: 'B', userId }).returning();
   });
 
   // ── Conversation ────────────────────────────────────────────────────────────
-  it('Conversation: create stamps workspace, reads are tenant-scoped', async () => {
-    const c = await ctxA(() => convRepo.createConversation({ userId, title: 'in A' }));
-    expect(c.workspaceId).toBe(wsA.id);
-    await ctxB(() => convRepo.createConversation({ userId, title: 'in B' }));
+  it('Conversation: create stamps the org tenant, reads are org-scoped', async () => {
+    const c = await ctxOrgA(() => convRepo.createConversation({ userId, title: 'in A' }));
+    expect(c.organizationId).toBe(orgA.id);
+    await ctxOrgB(() => convRepo.createConversation({ userId, title: 'in B' }));
 
-    expect((await ctxA(() => convRepo.findByUser(userId))).map((x) => x.title)).toEqual(['in A']);
-    expect(await ctxA(() => convRepo.countByUser(userId))).toBe(1);
+    // org A sees only its own conversation (isolation is between organizations, not workspaces)
+    expect((await ctxOrgA(() => convRepo.findByUser(userId))).map((x) => x.title)).toEqual([
+      'in A',
+    ]);
+    expect(await ctxOrgA(() => convRepo.countByUser(userId))).toBe(1);
   });
 
-  it('Conversation: incrementMessageCount + getUserStats (scoped)', async () => {
-    const c = await ctxA(() => convRepo.createConversation({ userId, title: 't' }));
-    await ctxA(() => convRepo.incrementMessageCount(c.id, 3));
-    const again = await ctxA(() => convRepo.incrementMessageCount(c.id));
+  it('Conversation: incrementMessageCount + getUserStats (org-scoped)', async () => {
+    const c = await ctxOrgA(() => convRepo.createConversation({ userId, title: 't' }));
+    await ctxOrgA(() => convRepo.incrementMessageCount(c.id, 3));
+    const again = await ctxOrgA(() => convRepo.incrementMessageCount(c.id));
     expect(again.messageCount).toBe(4);
-    const stats = await ctxA(() => convRepo.getUserStats(userId));
+    const stats = await ctxOrgA(() => convRepo.getUserStats(userId));
     expect(stats.totalConversations).toBe(1);
     expect(stats.totalMessages).toBe(4);
   });
