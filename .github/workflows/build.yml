@@ -1,10 +1,9 @@
 # =============================================================================
-# Build & Push — minicloud org standard (retrieva-backend, single image)
-# Builds the backend image and pushes to Harbor (dev registry) + ghcr-org
-# (durable prod registry); signs + SBOMs on main. Deployment is GitOps (ArgoCD)
-# in minicloud-gitops; Kargo promotes dev->prod off the ghcr image.
-# Org secrets (visibility: all): TS_OAUTH_*, MINICLOUD_CA_CERT, HARBOR_USER/
-# PASSWORD, GITOPS_TOKEN, GPG_PRIVATE_KEY.
+# Build & Push — retrieva-backend (single image)
+# Builds the backend image and pushes to ghcr.io/retrieva-app on main; keyless
+# cosign + SBOM. No Harbor/Tailscale/Kargo (the minicloud cluster was retired) —
+# the image is consumed by the Docker-Compose deploy. Only the default GITHUB_TOKEN
+# is needed (the package links to this repo).
 # =============================================================================
 name: Build
 
@@ -19,7 +18,7 @@ on:
   workflow_dispatch:
 
 env:
-  GHCR_ORG: ghcr.io/andrelair-platform
+  GHCR_ORG: ghcr.io/retrieva-app
   IMAGE: retrieva-backend
 
 jobs:
