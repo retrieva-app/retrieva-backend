@@ -2,30 +2,32 @@
 
 ## Columns
 
-| Name                 | Type                     | Default                    | Nullable | Children | Parents                                         | Comment |
-| -------------------- | ------------------------ | -------------------------- | -------- | -------- | ----------------------------------------------- | ------- |
-| created_at           | timestamp with time zone | now()                      | false    |          |                                                 |         |
-| email                | text                     |                            | false    |          |                                                 |         |
-| id                   | uuid                     | gen_random_uuid()          | false    |          |                                                 |         |
-| invite_token_expires | timestamp with time zone |                            | true     |          |                                                 |         |
-| invite_token_hash    | text                     |                            | true     |          |                                                 |         |
-| invited_by           | uuid                     |                            | true     |          | [public.users](public.users.md)                 |         |
-| invited_domain_role  | text                     |                            | true     |          |                                                 |         |
-| joined_at            | timestamp with time zone |                            | true     |          |                                                 |         |
-| organization_id      | uuid                     |                            | false    |          | [public.organizations](public.organizations.md) |         |
-| role                 | org_member_role          | 'analyst'::org_member_role | false    |          |                                                 |         |
-| status               | member_status            | 'pending'::member_status   | false    |          |                                                 |         |
-| updated_at           | timestamp with time zone | now()                      | false    |          |                                                 |         |
-| user_id              | uuid                     |                            | true     |          | [public.users](public.users.md)                 |         |
+| Name                    | Type                     | Default                    | Nullable | Children | Parents                                           | Comment |
+| ----------------------- | ------------------------ | -------------------------- | -------- | -------- | ------------------------------------------------- | ------- |
+| created_at              | timestamp with time zone | now()                      | false    |          |                                                   |         |
+| email                   | text                     |                            | false    |          |                                                   |         |
+| id                      | uuid                     | gen_random_uuid()          | false    |          |                                                   |         |
+| invite_token_expires    | timestamp with time zone |                            | true     |          |                                                   |         |
+| invite_token_hash       | text                     |                            | true     |          |                                                   |         |
+| invited_by              | uuid                     |                            | true     |          | [public.users](public.users.md)                   |         |
+| invited_domain_role     | text                     |                            | true     |          |                                                   |         |
+| invited_legal_entity_id | uuid                     |                            | true     |          | [public.legal_entities](public.legal_entities.md) |         |
+| joined_at               | timestamp with time zone |                            | true     |          |                                                   |         |
+| organization_id         | uuid                     |                            | false    |          | [public.organizations](public.organizations.md)   |         |
+| role                    | org_member_role          | 'analyst'::org_member_role | false    |          |                                                   |         |
+| status                  | member_status            | 'pending'::member_status   | false    |          |                                                   |         |
+| updated_at              | timestamp with time zone | now()                      | false    |          |                                                   |         |
+| user_id                 | uuid                     |                            | true     |          | [public.users](public.users.md)                   |         |
 
 ## Constraints
 
-| Name                                                     | Type        | Definition                                                                   |
-| -------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------- |
-| organization_members_invited_by_users_id_fk              | FOREIGN KEY | FOREIGN KEY (invited_by) REFERENCES users(id) ON DELETE SET NULL             |
-| organization_members_organization_id_organizations_id_fk | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE |
-| organization_members_pkey                                | PRIMARY KEY | PRIMARY KEY (id)                                                             |
-| organization_members_user_id_users_id_fk                 | FOREIGN KEY | FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL                |
+| Name                                                            | Type        | Definition                                                                             |
+| --------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------- |
+| organization_members_invited_by_users_id_fk                     | FOREIGN KEY | FOREIGN KEY (invited_by) REFERENCES users(id) ON DELETE SET NULL                       |
+| organization_members_invited_legal_entity_id_legal_entities_id_ | FOREIGN KEY | FOREIGN KEY (invited_legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL |
+| organization_members_organization_id_organizations_id_fk        | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE           |
+| organization_members_pkey                                       | PRIMARY KEY | PRIMARY KEY (id)                                                                       |
+| organization_members_user_id_users_id_fk                        | FOREIGN KEY | FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL                          |
 
 ## Indexes
 
@@ -41,6 +43,7 @@
 erDiagram
 
 "public.organization_members" }o--o| "public.users" : "FOREIGN KEY (invited_by) REFERENCES users(id) ON DELETE SET NULL"
+"public.organization_members" }o--o| "public.legal_entities" : "FOREIGN KEY (invited_legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
 "public.organization_members" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.organization_members" }o--o| "public.users" : "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL"
 
@@ -52,6 +55,7 @@ erDiagram
   text invite_token_hash
   uuid invited_by FK
   text invited_domain_role
+  uuid invited_legal_entity_id FK
   timestamp_with_time_zone joined_at
   uuid organization_id FK
   org_member_role role
@@ -87,6 +91,17 @@ erDiagram
   principal_type principal_type
   jsonb refresh_tokens
   user_role role
+  timestamp_with_time_zone updated_at
+}
+"public.legal_entities" {
+  text country
+  timestamp_with_time_zone created_at
+  uuid id
+  boolean is_group_entity
+  text lei
+  text name
+  uuid organization_id FK
+  uuid parent_entity_id FK
   timestamp_with_time_zone updated_at
 }
 "public.organizations" {

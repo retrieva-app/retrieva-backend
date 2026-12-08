@@ -75,6 +75,9 @@ erDiagram
   arrangement_type arrangement_type
   uuid business_function_id FK
   text business_purpose
+  date contract_end_date
+  text contract_reference
+  date contract_start_date
   timestamp_with_time_zone created_at
   uuid created_by FK
   tier criticality
@@ -84,12 +87,16 @@ erDiagram
   exit_difficulty exit_difficulty
   numeric_14_2_ expected_cost
   text expected_cost_currency
+  text governing_law_country
   uuid ict_service_id FK
   uuid id
   uuid legal_entity_id FK
   arrangement_lifecycle lifecycle_status
+  uuid master_arrangement_id FK
+  numeric_6_0_ notice_period_days
   uuid organization_id FK
   uuid provider_id FK
+  numeric_6_0_ provider_notice_period_days
   uuid requested_by FK
   date requested_start_date
   timestamp_with_time_zone updated_at

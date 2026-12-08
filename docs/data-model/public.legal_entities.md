@@ -2,17 +2,17 @@
 
 ## Columns
 
-| Name             | Type                     | Default           | Nullable | Children                                                                                                                                                                                              | Parents                                           | Comment |
-| ---------------- | ------------------------ | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------- |
-| country          | text                     | ''::text          | false    |                                                                                                                                                                                                       |                                                   |         |
-| created_at       | timestamp with time zone | now()             | false    |                                                                                                                                                                                                       |                                                   |         |
-| id               | uuid                     | gen_random_uuid() | false    | [public.arrangements](public.arrangements.md) [public.business_functions](public.business_functions.md) [public.evaluations](public.evaluations.md) [public.legal_entities](public.legal_entities.md) |                                                   |         |
-| is_group_entity  | boolean                  | false             | false    |                                                                                                                                                                                                       |                                                   |         |
-| lei              | text                     |                   | true     |                                                                                                                                                                                                       |                                                   |         |
-| name             | text                     |                   | false    |                                                                                                                                                                                                       |                                                   |         |
-| organization_id  | uuid                     |                   | false    |                                                                                                                                                                                                       | [public.organizations](public.organizations.md)   |         |
-| parent_entity_id | uuid                     |                   | true     |                                                                                                                                                                                                       | [public.legal_entities](public.legal_entities.md) |         |
-| updated_at       | timestamp with time zone | now()             | false    |                                                                                                                                                                                                       |                                                   |         |
+| Name             | Type                     | Default           | Nullable | Children                                                                                                                                                                                                                                                                  | Parents                                           | Comment |
+| ---------------- | ------------------------ | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------- |
+| country          | text                     | ''::text          | false    |                                                                                                                                                                                                                                                                           |                                                   |         |
+| created_at       | timestamp with time zone | now()             | false    |                                                                                                                                                                                                                                                                           |                                                   |         |
+| id               | uuid                     | gen_random_uuid() | false    | [public.arrangements](public.arrangements.md) [public.business_functions](public.business_functions.md) [public.legal_entities](public.legal_entities.md) [public.organization_members](public.organization_members.md) [public.provider_nodes](public.provider_nodes.md) |                                                   |         |
+| is_group_entity  | boolean                  | false             | false    |                                                                                                                                                                                                                                                                           |                                                   |         |
+| lei              | text                     |                   | true     |                                                                                                                                                                                                                                                                           |                                                   |         |
+| name             | text                     |                   | false    |                                                                                                                                                                                                                                                                           |                                                   |         |
+| organization_id  | uuid                     |                   | false    |                                                                                                                                                                                                                                                                           | [public.organizations](public.organizations.md)   |         |
+| parent_entity_id | uuid                     |                   | true     |                                                                                                                                                                                                                                                                           | [public.legal_entities](public.legal_entities.md) |         |
+| updated_at       | timestamp with time zone | now()             | false    |                                                                                                                                                                                                                                                                           |                                                   |         |
 
 ## Constraints
 
@@ -38,8 +38,9 @@ erDiagram
 
 "public.arrangements" }o--|| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE CASCADE"
 "public.business_functions" }o--|| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE CASCADE"
-"public.evaluations" }o--o| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
 "public.legal_entities" }o--o| "public.legal_entities" : "FOREIGN KEY (parent_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
+"public.organization_members" }o--o| "public.legal_entities" : "FOREIGN KEY (invited_legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
+"public.provider_nodes" }o--o| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
 "public.legal_entities" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 
 "public.legal_entities" {
@@ -57,6 +58,9 @@ erDiagram
   arrangement_type arrangement_type
   uuid business_function_id FK
   text business_purpose
+  date contract_end_date
+  text contract_reference
+  date contract_start_date
   timestamp_with_time_zone created_at
   uuid created_by FK
   tier criticality
@@ -66,12 +70,16 @@ erDiagram
   exit_difficulty exit_difficulty
   numeric_14_2_ expected_cost
   text expected_cost_currency
+  text governing_law_country
   uuid ict_service_id FK
   uuid id
   uuid legal_entity_id FK
   arrangement_lifecycle lifecycle_status
+  uuid master_arrangement_id FK
+  numeric_6_0_ notice_period_days
   uuid organization_id FK
   uuid provider_id FK
+  numeric_6_0_ provider_notice_period_days
   uuid requested_by FK
   date requested_start_date
   timestamp_with_time_zone updated_at
@@ -86,18 +94,36 @@ erDiagram
   uuid organization_id FK
   timestamp_with_time_zone updated_at
 }
-"public.evaluations" {
+"public.organization_members" {
   timestamp_with_time_zone created_at
-  uuid created_by FK
-  jsonb criteria
+  text email
   uuid id
-  uuid legal_entity_id FK
-  text need
+  timestamp_with_time_zone invite_token_expires
+  text invite_token_hash
+  uuid invited_by FK
+  text invited_domain_role
+  uuid invited_legal_entity_id FK
+  timestamp_with_time_zone joined_at
   uuid organization_id FK
-  evaluation_status status
-  text title
+  org_member_role role
+  member_status status
   timestamp_with_time_zone updated_at
-  uuid winner_candidate_id
+  uuid user_id FK
+}
+"public.provider_nodes" {
+  text canonical_name
+  text country
+  timestamp_with_time_zone created_at
+  text display_name
+  uuid id
+  provider_node_kind kind
+  uuid legal_entity_id FK
+  text lei
+  uuid organization_id FK
+  text provider_type
+  tier tier
+  timestamp_with_time_zone updated_at
+  uuid workspace_id FK
 }
 "public.organizations" {
   text country

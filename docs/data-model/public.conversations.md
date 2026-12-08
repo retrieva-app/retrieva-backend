@@ -2,34 +2,39 @@
 
 ## Columns
 
-| Name            | Type                     | Default                  | Nullable | Children                              | Parents                                   | Comment |
-| --------------- | ------------------------ | ------------------------ | -------- | ------------------------------------- | ----------------------------------------- | ------- |
-| created_at      | timestamp with time zone | now()                    | false    |                                       |                                           |         |
-| id              | uuid                     | gen_random_uuid()        | false    | [public.messages](public.messages.md) |                                           |         |
-| idempotency_key | text                     |                          | true     |                                       |                                           |         |
-| last_message_at | timestamp with time zone | now()                    | false    |                                       |                                           |         |
-| message_count   | integer                  | 0                        | false    |                                       |                                           |         |
-| title           | text                     | 'New Conversation'::text | false    |                                       |                                           |         |
-| updated_at      | timestamp with time zone | now()                    | false    |                                       |                                           |         |
-| user_id         | uuid                     |                          | true     |                                       | [public.users](public.users.md)           |         |
-| workspace_id    | uuid                     |                          | true     |                                       | [public.workspaces](public.workspaces.md) |         |
+| Name                  | Type                     | Default                  | Nullable | Children                              | Parents                                         | Comment |
+| --------------------- | ------------------------ | ------------------------ | -------- | ------------------------------------- | ----------------------------------------------- | ------- |
+| created_at            | timestamp with time zone | now()                    | false    |                                       |                                                 |         |
+| id                    | uuid                     | gen_random_uuid()        | false    | [public.messages](public.messages.md) |                                                 |         |
+| idempotency_key       | text                     |                          | true     |                                       |                                                 |         |
+| last_message_at       | timestamp with time zone | now()                    | false    |                                       |                                                 |         |
+| message_count         | integer                  | 0                        | false    |                                       |                                                 |         |
+| organization_id       | uuid                     |                          | true     |                                       | [public.organizations](public.organizations.md) |         |
+| summary               | text                     |                          | true     |                                       |                                                 |         |
+| summary_message_count | integer                  | 0                        | false    |                                       |                                                 |         |
+| title                 | text                     | 'New Conversation'::text | false    |                                       |                                                 |         |
+| updated_at            | timestamp with time zone | now()                    | false    |                                       |                                                 |         |
+| user_id               | uuid                     |                          | true     |                                       | [public.users](public.users.md)                 |         |
+| workspace_id          | uuid                     |                          | true     |                                       | [public.workspaces](public.workspaces.md)       |         |
 
 ## Constraints
 
-| Name                                        | Type        | Definition                                                             |
-| ------------------------------------------- | ----------- | ---------------------------------------------------------------------- |
-| conversations_pkey                          | PRIMARY KEY | PRIMARY KEY (id)                                                       |
-| conversations_user_id_users_id_fk           | FOREIGN KEY | FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL          |
-| conversations_workspace_id_workspaces_id_fk | FOREIGN KEY | FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE |
+| Name                                              | Type        | Definition                                                                   |
+| ------------------------------------------------- | ----------- | ---------------------------------------------------------------------------- |
+| conversations_organization_id_organizations_id_fk | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE |
+| conversations_pkey                                | PRIMARY KEY | PRIMARY KEY (id)                                                             |
+| conversations_user_id_users_id_fk                 | FOREIGN KEY | FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL                |
+| conversations_workspace_id_workspaces_id_fk       | FOREIGN KEY | FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE       |
 
 ## Indexes
 
-| Name                              | Definition                                                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| conversations_idempotency_uniq    | CREATE UNIQUE INDEX conversations_idempotency_uniq ON public.conversations USING btree (user_id, workspace_id, idempotency_key) WHERE (idempotency_key IS NOT NULL) |
-| conversations_pkey                | CREATE UNIQUE INDEX conversations_pkey ON public.conversations USING btree (id)                                                                                     |
-| conversations_user_updated_idx    | CREATE INDEX conversations_user_updated_idx ON public.conversations USING btree (user_id, updated_at DESC NULLS LAST)                                               |
-| conversations_ws_user_updated_idx | CREATE INDEX conversations_ws_user_updated_idx ON public.conversations USING btree (workspace_id, user_id, updated_at DESC NULLS LAST)                              |
+| Name                               | Definition                                                                                                                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| conversations_idempotency_uniq     | CREATE UNIQUE INDEX conversations_idempotency_uniq ON public.conversations USING btree (user_id, workspace_id, idempotency_key) WHERE (idempotency_key IS NOT NULL) |
+| conversations_org_user_updated_idx | CREATE INDEX conversations_org_user_updated_idx ON public.conversations USING btree (organization_id, user_id, updated_at DESC NULLS LAST)                          |
+| conversations_pkey                 | CREATE UNIQUE INDEX conversations_pkey ON public.conversations USING btree (id)                                                                                     |
+| conversations_user_updated_idx     | CREATE INDEX conversations_user_updated_idx ON public.conversations USING btree (user_id, updated_at DESC NULLS LAST)                                               |
+| conversations_ws_user_updated_idx  | CREATE INDEX conversations_ws_user_updated_idx ON public.conversations USING btree (workspace_id, user_id, updated_at DESC NULLS LAST)                              |
 
 ## Relations
 
@@ -37,6 +42,7 @@
 erDiagram
 
 "public.messages" }o--|| "public.conversations" : "FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE"
+"public.conversations" }o--o| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.conversations" }o--o| "public.users" : "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL"
 "public.conversations" }o--o| "public.workspaces" : "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
 
@@ -46,6 +52,9 @@ erDiagram
   text idempotency_key
   timestamp_with_time_zone last_message_at
   integer message_count
+  uuid organization_id FK
+  text summary
+  integer summary_message_count
   text title
   timestamp_with_time_zone updated_at
   uuid user_id FK
@@ -62,6 +71,20 @@ erDiagram
   message_role role
   jsonb sources
   timestamp_with_time_zone timestamp
+  timestamp_with_time_zone updated_at
+}
+"public.organizations" {
+  text country
+  timestamp_with_time_zone created_at
+  uuid id
+  text industry
+  text name
+  uuid owner_id FK
+  text plan
+  org_plan_status plan_status
+  text stripe_customer_id
+  text stripe_subscription_id
+  timestamp_with_time_zone trial_ends_at
   timestamp_with_time_zone updated_at
 }
 "public.users" {

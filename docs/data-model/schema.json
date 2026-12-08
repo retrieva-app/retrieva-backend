@@ -337,6 +337,21 @@
           "nullable": true
         },
         {
+          "name": "contract_end_date",
+          "type": "date",
+          "nullable": true
+        },
+        {
+          "name": "contract_reference",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "contract_start_date",
+          "type": "date",
+          "nullable": true
+        },
+        {
           "name": "created_at",
           "type": "timestamp with time zone",
           "nullable": false,
@@ -385,6 +400,11 @@
           "nullable": true
         },
         {
+          "name": "governing_law_country",
+          "type": "text",
+          "nullable": true
+        },
+        {
           "name": "ict_service_id",
           "type": "uuid",
           "nullable": true
@@ -407,6 +427,16 @@
           "default": "'active'::arrangement_lifecycle"
         },
         {
+          "name": "master_arrangement_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "notice_period_days",
+          "type": "numeric(6,0)",
+          "nullable": true
+        },
+        {
           "name": "organization_id",
           "type": "uuid",
           "nullable": false
@@ -415,6 +445,11 @@
           "name": "provider_id",
           "type": "uuid",
           "nullable": false
+        },
+        {
+          "name": "provider_notice_period_days",
+          "type": "numeric(6,0)",
+          "nullable": true
         },
         {
           "name": "requested_by",
@@ -457,6 +492,14 @@
           "columns": [
             "organization_id",
             "lifecycle_status"
+          ]
+        },
+        {
+          "name": "arrangements_master_idx",
+          "def": "CREATE INDEX arrangements_master_idx ON public.arrangements USING btree (master_arrangement_id)",
+          "table": "public.arrangements",
+          "columns": [
+            "master_arrangement_id"
           ]
         },
         {
@@ -540,6 +583,19 @@
           "referenced_table": "public.legal_entities",
           "columns": [
             "legal_entity_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "arrangements_master_arrangement_id_arrangements_id_fk",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (master_arrangement_id) REFERENCES arrangements(id) ON DELETE SET NULL",
+          "table": "public.arrangements",
+          "referenced_table": "public.arrangements",
+          "columns": [
+            "master_arrangement_id"
           ],
           "referenced_columns": [
             "id"
@@ -1359,11 +1415,6 @@
           "default": "now()"
         },
         {
-          "name": "evaluation_id",
-          "type": "uuid",
-          "nullable": true
-        },
-        {
           "name": "id",
           "type": "uuid",
           "nullable": false,
@@ -1393,14 +1444,6 @@
       ],
       "indexes": [
         {
-          "name": "cmdb_asset_refs_evaluation_idx",
-          "def": "CREATE INDEX cmdb_asset_refs_evaluation_idx ON public.cmdb_asset_refs USING btree (evaluation_id)",
-          "table": "public.cmdb_asset_refs",
-          "columns": [
-            "evaluation_id"
-          ]
-        },
-        {
           "name": "cmdb_asset_refs_org_idx",
           "def": "CREATE INDEX cmdb_asset_refs_org_idx ON public.cmdb_asset_refs USING btree (organization_id)",
           "table": "public.cmdb_asset_refs",
@@ -1418,19 +1461,6 @@
         }
       ],
       "constraints": [
-        {
-          "name": "cmdb_asset_refs_evaluation_id_evaluations_id_fk",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (evaluation_id) REFERENCES evaluations(id) ON DELETE SET NULL",
-          "table": "public.cmdb_asset_refs",
-          "referenced_table": "public.evaluations",
-          "columns": [
-            "evaluation_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
         {
           "name": "cmdb_asset_refs_pkey",
           "type": "PRIMARY KEY",
@@ -1680,6 +1710,22 @@
           "default": "0"
         },
         {
+          "name": "organization_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "summary",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "summary_message_count",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
           "name": "title",
           "type": "text",
           "nullable": false,
@@ -1714,6 +1760,16 @@
           ]
         },
         {
+          "name": "conversations_org_user_updated_idx",
+          "def": "CREATE INDEX conversations_org_user_updated_idx ON public.conversations USING btree (organization_id, user_id, updated_at DESC NULLS LAST)",
+          "table": "public.conversations",
+          "columns": [
+            "organization_id",
+            "user_id",
+            "updated_at"
+          ]
+        },
+        {
           "name": "conversations_pkey",
           "def": "CREATE UNIQUE INDEX conversations_pkey ON public.conversations USING btree (id)",
           "table": "public.conversations",
@@ -1742,6 +1798,19 @@
         }
       ],
       "constraints": [
+        {
+          "name": "conversations_organization_id_organizations_id_fk",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE",
+          "table": "public.conversations",
+          "referenced_table": "public.organizations",
+          "columns": [
+            "organization_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
         {
           "name": "conversations_pkey",
           "type": "PRIMARY KEY",
@@ -2391,302 +2460,6 @@
             "workspace_id"
           ],
           "referenced_columns": [
-            "id"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "public.evaluation_candidates",
-      "type": "BASE TABLE",
-      "columns": [
-        {
-          "name": "arrangement_id",
-          "type": "uuid",
-          "nullable": true
-        },
-        {
-          "name": "auto_scores",
-          "type": "jsonb",
-          "nullable": false,
-          "default": "'{}'::jsonb"
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "nullable": false,
-          "default": "now()"
-        },
-        {
-          "name": "evaluation_id",
-          "type": "uuid",
-          "nullable": false
-        },
-        {
-          "name": "id",
-          "type": "uuid",
-          "nullable": false,
-          "default": "gen_random_uuid()"
-        },
-        {
-          "name": "manual_scores",
-          "type": "jsonb",
-          "nullable": false,
-          "default": "'{}'::jsonb"
-        },
-        {
-          "name": "notes",
-          "type": "text",
-          "nullable": false,
-          "default": "''::text"
-        },
-        {
-          "name": "organization_id",
-          "type": "uuid",
-          "nullable": false
-        },
-        {
-          "name": "proposal",
-          "type": "jsonb",
-          "nullable": false,
-          "default": "'{}'::jsonb"
-        },
-        {
-          "name": "status",
-          "type": "evaluation_candidate_status",
-          "nullable": false,
-          "default": "'candidate'::evaluation_candidate_status"
-        },
-        {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "nullable": false,
-          "default": "now()"
-        },
-        {
-          "name": "vendor_name",
-          "type": "text",
-          "nullable": false
-        }
-      ],
-      "indexes": [
-        {
-          "name": "evaluation_candidates_eval_idx",
-          "def": "CREATE INDEX evaluation_candidates_eval_idx ON public.evaluation_candidates USING btree (evaluation_id)",
-          "table": "public.evaluation_candidates",
-          "columns": [
-            "evaluation_id"
-          ]
-        },
-        {
-          "name": "evaluation_candidates_org_idx",
-          "def": "CREATE INDEX evaluation_candidates_org_idx ON public.evaluation_candidates USING btree (organization_id)",
-          "table": "public.evaluation_candidates",
-          "columns": [
-            "organization_id"
-          ]
-        },
-        {
-          "name": "evaluation_candidates_pkey",
-          "def": "CREATE UNIQUE INDEX evaluation_candidates_pkey ON public.evaluation_candidates USING btree (id)",
-          "table": "public.evaluation_candidates",
-          "columns": [
-            "id"
-          ]
-        }
-      ],
-      "constraints": [
-        {
-          "name": "evaluation_candidates_arrangement_id_arrangements_id_fk",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (arrangement_id) REFERENCES arrangements(id) ON DELETE SET NULL",
-          "table": "public.evaluation_candidates",
-          "referenced_table": "public.arrangements",
-          "columns": [
-            "arrangement_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "evaluation_candidates_evaluation_id_evaluations_id_fk",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (evaluation_id) REFERENCES evaluations(id) ON DELETE CASCADE",
-          "table": "public.evaluation_candidates",
-          "referenced_table": "public.evaluations",
-          "columns": [
-            "evaluation_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "evaluation_candidates_organization_id_organizations_id_fk",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE",
-          "table": "public.evaluation_candidates",
-          "referenced_table": "public.organizations",
-          "columns": [
-            "organization_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "evaluation_candidates_pkey",
-          "type": "PRIMARY KEY",
-          "def": "PRIMARY KEY (id)",
-          "table": "public.evaluation_candidates",
-          "referenced_table": "",
-          "columns": [
-            "id"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "public.evaluations",
-      "type": "BASE TABLE",
-      "columns": [
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "nullable": false,
-          "default": "now()"
-        },
-        {
-          "name": "created_by",
-          "type": "uuid",
-          "nullable": true
-        },
-        {
-          "name": "criteria",
-          "type": "jsonb",
-          "nullable": false,
-          "default": "'[]'::jsonb"
-        },
-        {
-          "name": "id",
-          "type": "uuid",
-          "nullable": false,
-          "default": "gen_random_uuid()"
-        },
-        {
-          "name": "legal_entity_id",
-          "type": "uuid",
-          "nullable": true
-        },
-        {
-          "name": "need",
-          "type": "text",
-          "nullable": false,
-          "default": "''::text"
-        },
-        {
-          "name": "organization_id",
-          "type": "uuid",
-          "nullable": false
-        },
-        {
-          "name": "status",
-          "type": "evaluation_status",
-          "nullable": false,
-          "default": "'draft'::evaluation_status"
-        },
-        {
-          "name": "title",
-          "type": "text",
-          "nullable": false
-        },
-        {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "nullable": false,
-          "default": "now()"
-        },
-        {
-          "name": "winner_candidate_id",
-          "type": "uuid",
-          "nullable": true
-        }
-      ],
-      "indexes": [
-        {
-          "name": "evaluations_entity_idx",
-          "def": "CREATE INDEX evaluations_entity_idx ON public.evaluations USING btree (legal_entity_id)",
-          "table": "public.evaluations",
-          "columns": [
-            "legal_entity_id"
-          ]
-        },
-        {
-          "name": "evaluations_org_status_idx",
-          "def": "CREATE INDEX evaluations_org_status_idx ON public.evaluations USING btree (organization_id, status)",
-          "table": "public.evaluations",
-          "columns": [
-            "organization_id",
-            "status"
-          ]
-        },
-        {
-          "name": "evaluations_pkey",
-          "def": "CREATE UNIQUE INDEX evaluations_pkey ON public.evaluations USING btree (id)",
-          "table": "public.evaluations",
-          "columns": [
-            "id"
-          ]
-        }
-      ],
-      "constraints": [
-        {
-          "name": "evaluations_created_by_users_id_fk",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL",
-          "table": "public.evaluations",
-          "referenced_table": "public.users",
-          "columns": [
-            "created_by"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "evaluations_legal_entity_id_legal_entities_id_fk",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL",
-          "table": "public.evaluations",
-          "referenced_table": "public.legal_entities",
-          "columns": [
-            "legal_entity_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "evaluations_organization_id_organizations_id_fk",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE",
-          "table": "public.evaluations",
-          "referenced_table": "public.organizations",
-          "columns": [
-            "organization_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        },
-        {
-          "name": "evaluations_pkey",
-          "type": "PRIMARY KEY",
-          "def": "PRIMARY KEY (id)",
-          "table": "public.evaluations",
-          "referenced_table": "",
-          "columns": [
             "id"
           ]
         }
@@ -3605,7 +3378,7 @@
         {
           "name": "ict_services_service_type_check",
           "type": "CHECK",
-          "def": "CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['cloud'::text, 'software'::text, 'data'::text, 'network'::text, 'other'::text]))))",
+          "def": "CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['ICT project management'::text, 'ICT Development'::text, 'ICT help desk and first level support'::text, 'ICT security management services'::text, 'Provision of data'::text, 'Data analysis'::text, 'ICT, facilities and hosting services (excluding Cloud services)'::text, 'Computation'::text, 'Non-Cloud Data storage'::text, 'Telecom carrier'::text, 'Network infrastructure'::text, 'Hardware and physical devices'::text, 'Software licencing (excluding SaaS)'::text, 'ICT operation management (including maintenance)'::text, 'ICT Consulting'::text, 'ICT Risk management'::text, 'Cloud services: IaaS'::text, 'Cloud services: PaaS'::text, 'Cloud services: SaaS'::text]))))",
           "table": "public.ict_services",
           "referenced_table": "",
           "columns": [
@@ -3895,6 +3668,11 @@
           "nullable": true
         },
         {
+          "name": "invited_legal_entity_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
           "name": "joined_at",
           "type": "timestamp with time zone",
           "nullable": true
@@ -3964,6 +3742,19 @@
           "referenced_table": "public.users",
           "columns": [
             "invited_by"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "organization_members_invited_legal_entity_id_legal_entities_id_",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (invited_legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL",
+          "table": "public.organization_members",
+          "referenced_table": "public.legal_entities",
+          "columns": [
+            "invited_legal_entity_id"
           ],
           "referenced_columns": [
             "id"
@@ -4126,11 +3917,55 @@
         {
           "name": "organizations_plan_check",
           "type": "CHECK",
-          "def": "CHECK ((plan = ANY (ARRAY['starter'::text, 'professional'::text, 'business'::text, 'enterprise'::text])))",
+          "def": "CHECK ((plan = ANY (ARRAY['starter'::text, 'growth'::text, 'scale'::text, 'enterprise'::text])))",
           "table": "public.organizations",
           "referenced_table": "",
           "columns": [
             "plan"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.processed_webhook_events",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "event_type",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "id",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "processed_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "processed_webhook_events_pkey",
+          "def": "CREATE UNIQUE INDEX processed_webhook_events_pkey ON public.processed_webhook_events USING btree (id)",
+          "table": "public.processed_webhook_events",
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "processed_webhook_events_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.processed_webhook_events",
+          "referenced_table": "",
+          "columns": [
+            "id"
           ]
         }
       ]
@@ -4327,6 +4162,11 @@
           "nullable": false
         },
         {
+          "name": "country",
+          "type": "text",
+          "nullable": true
+        },
+        {
           "name": "created_at",
           "type": "timestamp with time zone",
           "nullable": false,
@@ -4347,6 +4187,11 @@
           "name": "kind",
           "type": "provider_node_kind",
           "nullable": false
+        },
+        {
+          "name": "legal_entity_id",
+          "type": "uuid",
+          "nullable": true
         },
         {
           "name": "lei",
@@ -4399,6 +4244,15 @@
           ]
         },
         {
+          "name": "provider_nodes_org_legal_entity_uniq",
+          "def": "CREATE UNIQUE INDEX provider_nodes_org_legal_entity_uniq ON public.provider_nodes USING btree (organization_id, legal_entity_id)",
+          "table": "public.provider_nodes",
+          "columns": [
+            "organization_id",
+            "legal_entity_id"
+          ]
+        },
+        {
           "name": "provider_nodes_pkey",
           "def": "CREATE UNIQUE INDEX provider_nodes_pkey ON public.provider_nodes USING btree (id)",
           "table": "public.provider_nodes",
@@ -4416,6 +4270,19 @@
         }
       ],
       "constraints": [
+        {
+          "name": "provider_nodes_legal_entity_id_legal_entities_id_fk",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL",
+          "table": "public.provider_nodes",
+          "referenced_table": "public.legal_entities",
+          "columns": [
+            "legal_entity_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
         {
           "name": "provider_nodes_organization_id_organizations_id_fk",
           "type": "FOREIGN KEY",
@@ -4536,6 +4403,201 @@
           "table": "public.questionnaire_templates",
           "referenced_table": "",
           "columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.reconciliation_cases",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "arrangement_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "check_type",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        },
+        {
+          "name": "decided_by",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "decision_reason",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "proposed_correction",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "provider_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "routed_role",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "severity",
+          "type": "text",
+          "nullable": false,
+          "default": "'medium'::text"
+        },
+        {
+          "name": "sources",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "name": "status",
+          "type": "reconciliation_status",
+          "nullable": false,
+          "default": "'open'::reconciliation_status"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "reconciliation_cases_arrangement_idx",
+          "def": "CREATE INDEX reconciliation_cases_arrangement_idx ON public.reconciliation_cases USING btree (arrangement_id)",
+          "table": "public.reconciliation_cases",
+          "columns": [
+            "arrangement_id"
+          ]
+        },
+        {
+          "name": "reconciliation_cases_dedup_idx",
+          "def": "CREATE UNIQUE INDEX reconciliation_cases_dedup_idx ON public.reconciliation_cases USING btree (organization_id, arrangement_id, check_type)",
+          "table": "public.reconciliation_cases",
+          "columns": [
+            "organization_id",
+            "arrangement_id",
+            "check_type"
+          ]
+        },
+        {
+          "name": "reconciliation_cases_org_status_idx",
+          "def": "CREATE INDEX reconciliation_cases_org_status_idx ON public.reconciliation_cases USING btree (organization_id, status)",
+          "table": "public.reconciliation_cases",
+          "columns": [
+            "organization_id",
+            "status"
+          ]
+        },
+        {
+          "name": "reconciliation_cases_pkey",
+          "def": "CREATE UNIQUE INDEX reconciliation_cases_pkey ON public.reconciliation_cases USING btree (id)",
+          "table": "public.reconciliation_cases",
+          "columns": [
+            "id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "reconciliation_cases_arrangement_id_arrangements_id_fk",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (arrangement_id) REFERENCES arrangements(id) ON DELETE CASCADE",
+          "table": "public.reconciliation_cases",
+          "referenced_table": "public.arrangements",
+          "columns": [
+            "arrangement_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "reconciliation_cases_decided_by_users_id_fk",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL",
+          "table": "public.reconciliation_cases",
+          "referenced_table": "public.users",
+          "columns": [
+            "decided_by"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "reconciliation_cases_organization_id_organizations_id_fk",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE",
+          "table": "public.reconciliation_cases",
+          "referenced_table": "public.organizations",
+          "columns": [
+            "organization_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "reconciliation_cases_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.reconciliation_cases",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "reconciliation_cases_provider_id_provider_nodes_id_fk",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE SET NULL",
+          "table": "public.reconciliation_cases",
+          "referenced_table": "public.provider_nodes",
+          "columns": [
+            "provider_id"
+          ],
+          "referenced_columns": [
             "id"
           ]
         }
@@ -6608,7 +6670,7 @@
         {
           "name": "workspaces_service_type_check",
           "type": "CHECK",
-          "def": "CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['cloud'::text, 'software'::text, 'data'::text, 'network'::text, 'other'::text]))))",
+          "def": "CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['ICT project management'::text, 'ICT Development'::text, 'ICT help desk and first level support'::text, 'ICT security management services'::text, 'Provision of data'::text, 'Data analysis'::text, 'ICT, facilities and hosting services (excluding Cloud services)'::text, 'Computation'::text, 'Non-Cloud Data storage'::text, 'Telecom carrier'::text, 'Network infrastructure'::text, 'Hardware and physical devices'::text, 'Software licencing (excluding SaaS)'::text, 'ICT operation management (including maintenance)'::text, 'ICT Consulting'::text, 'ICT Risk management'::text, 'Cloud services: IaaS'::text, 'Cloud services: PaaS'::text, 'Cloud services: SaaS'::text]))))",
           "table": "public.workspaces",
           "referenced_table": "",
           "columns": [
@@ -6789,6 +6851,19 @@
       "def": "FOREIGN KEY (ict_service_id) REFERENCES ict_services(id) ON DELETE SET NULL"
     },
     {
+      "table": "public.arrangements",
+      "columns": [
+        "master_arrangement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.arrangements",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (master_arrangement_id) REFERENCES arrangements(id) ON DELETE SET NULL"
+    },
+    {
       "table": "public.assessment_run_approvals",
       "columns": [
         "assignee"
@@ -6958,19 +7033,6 @@
       "def": "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE CASCADE"
     },
     {
-      "table": "public.cmdb_asset_refs",
-      "columns": [
-        "evaluation_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.evaluations",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "zero_or_one",
-      "def": "FOREIGN KEY (evaluation_id) REFERENCES evaluations(id) ON DELETE SET NULL"
-    },
-    {
       "table": "public.contract_amendments",
       "columns": [
         "created_by"
@@ -7034,6 +7096,19 @@
       ],
       "parent_cardinality": "zero_or_one",
       "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "table": "public.conversations",
+      "columns": [
+        "organization_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.organizations",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
     },
     {
       "table": "public.conversations",
@@ -7190,84 +7265,6 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
-    },
-    {
-      "table": "public.evaluation_candidates",
-      "columns": [
-        "organization_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.organizations",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
-    },
-    {
-      "table": "public.evaluation_candidates",
-      "columns": [
-        "arrangement_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.arrangements",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "zero_or_one",
-      "def": "FOREIGN KEY (arrangement_id) REFERENCES arrangements(id) ON DELETE SET NULL"
-    },
-    {
-      "table": "public.evaluation_candidates",
-      "columns": [
-        "evaluation_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.evaluations",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (evaluation_id) REFERENCES evaluations(id) ON DELETE CASCADE"
-    },
-    {
-      "table": "public.evaluations",
-      "columns": [
-        "created_by"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.users",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "zero_or_one",
-      "def": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
-    },
-    {
-      "table": "public.evaluations",
-      "columns": [
-        "organization_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.organizations",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
-    },
-    {
-      "table": "public.evaluations",
-      "columns": [
-        "legal_entity_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.legal_entities",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "zero_or_one",
-      "def": "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
     },
     {
       "table": "public.evidence",
@@ -7582,6 +7579,19 @@
       "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
     },
     {
+      "table": "public.organization_members",
+      "columns": [
+        "invited_legal_entity_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.legal_entities",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (invited_legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
+    },
+    {
       "table": "public.organizations",
       "columns": [
         "owner_id"
@@ -7671,6 +7681,71 @@
       ],
       "parent_cardinality": "zero_or_one",
       "def": "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.provider_nodes",
+      "columns": [
+        "legal_entity_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.legal_entities",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
+    },
+    {
+      "table": "public.reconciliation_cases",
+      "columns": [
+        "decided_by"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.users",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "table": "public.reconciliation_cases",
+      "columns": [
+        "organization_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.organizations",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.reconciliation_cases",
+      "columns": [
+        "provider_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.provider_nodes",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE SET NULL"
+    },
+    {
+      "table": "public.reconciliation_cases",
+      "columns": [
+        "arrangement_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.arrangements",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (arrangement_id) REFERENCES arrangements(id) ON DELETE CASCADE"
     },
     {
       "table": "public.register_completeness_findings",
@@ -8391,6 +8466,15 @@
         "failed",
         "partial",
         "sent"
+      ]
+    },
+    {
+      "name": "public.reconciliation_status",
+      "values": [
+        "acknowledged",
+        "dismissed",
+        "open",
+        "resolved"
       ]
     },
     {

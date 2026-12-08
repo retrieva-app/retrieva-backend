@@ -2,37 +2,41 @@
 
 ## Columns
 
-| Name            | Type                     | Default           | Nullable | Children                                                                                                                                                                                                                                                      | Parents                                         | Comment |
-| --------------- | ------------------------ | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ------- |
-| canonical_name  | text                     |                   | false    |                                                                                                                                                                                                                                                               |                                                 |         |
-| created_at      | timestamp with time zone | now()             | false    |                                                                                                                                                                                                                                                               |                                                 |         |
-| display_name    | text                     |                   | false    |                                                                                                                                                                                                                                                               |                                                 |         |
-| id              | uuid                     | gen_random_uuid() | false    | [public.arrangements](public.arrangements.md) [public.evidence](public.evidence.md) [public.ict_services](public.ict_services.md) [public.provider_dependencies](public.provider_dependencies.md) [public.surveillance_events](public.surveillance_events.md) |                                                 |         |
-| kind            | provider_node_kind       |                   | false    |                                                                                                                                                                                                                                                               |                                                 |         |
-| lei             | text                     |                   | true     |                                                                                                                                                                                                                                                               |                                                 |         |
-| organization_id | uuid                     |                   | false    |                                                                                                                                                                                                                                                               | [public.organizations](public.organizations.md) |         |
-| provider_type   | text                     |                   | true     |                                                                                                                                                                                                                                                               |                                                 |         |
-| tier            | tier                     |                   | true     |                                                                                                                                                                                                                                                               |                                                 |         |
-| updated_at      | timestamp with time zone | now()             | false    |                                                                                                                                                                                                                                                               |                                                 |         |
-| workspace_id    | uuid                     |                   | true     |                                                                                                                                                                                                                                                               | [public.workspaces](public.workspaces.md)       |         |
+| Name            | Type                     | Default           | Nullable | Children                                                                                                                                                                                                                                                                                                                    | Parents                                           | Comment |
+| --------------- | ------------------------ | ----------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------- |
+| canonical_name  | text                     |                   | false    |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| country         | text                     |                   | true     |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| created_at      | timestamp with time zone | now()             | false    |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| display_name    | text                     |                   | false    |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| id              | uuid                     | gen_random_uuid() | false    | [public.arrangements](public.arrangements.md) [public.evidence](public.evidence.md) [public.ict_services](public.ict_services.md) [public.provider_dependencies](public.provider_dependencies.md) [public.reconciliation_cases](public.reconciliation_cases.md) [public.surveillance_events](public.surveillance_events.md) |                                                   |         |
+| kind            | provider_node_kind       |                   | false    |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| legal_entity_id | uuid                     |                   | true     |                                                                                                                                                                                                                                                                                                                             | [public.legal_entities](public.legal_entities.md) |         |
+| lei             | text                     |                   | true     |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| organization_id | uuid                     |                   | false    |                                                                                                                                                                                                                                                                                                                             | [public.organizations](public.organizations.md)   |         |
+| provider_type   | text                     |                   | true     |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| tier            | tier                     |                   | true     |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| updated_at      | timestamp with time zone | now()             | false    |                                                                                                                                                                                                                                                                                                                             |                                                   |         |
+| workspace_id    | uuid                     |                   | true     |                                                                                                                                                                                                                                                                                                                             | [public.workspaces](public.workspaces.md)         |         |
 
 ## Constraints
 
-| Name                                               | Type        | Definition                                                                                                                                                       |
-| -------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| provider_nodes_organization_id_organizations_id_fk | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE                                                                                     |
-| provider_nodes_pkey                                | PRIMARY KEY | PRIMARY KEY (id)                                                                                                                                                 |
-| provider_nodes_provider_type_check                 | CHECK       | CHECK (((provider_type IS NULL) OR (provider_type = ANY (ARRAY['cloud'::text, 'ai_ml'::text, 'software'::text, 'data'::text, 'network'::text, 'other'::text])))) |
-| provider_nodes_workspace_id_workspaces_id_fk       | FOREIGN KEY | FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE                                                                                           |
+| Name                                                | Type        | Definition                                                                                                                                                       |
+| --------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| provider_nodes_legal_entity_id_legal_entities_id_fk | FOREIGN KEY | FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL                                                                                   |
+| provider_nodes_organization_id_organizations_id_fk  | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE                                                                                     |
+| provider_nodes_pkey                                 | PRIMARY KEY | PRIMARY KEY (id)                                                                                                                                                 |
+| provider_nodes_provider_type_check                  | CHECK       | CHECK (((provider_type IS NULL) OR (provider_type = ANY (ARRAY['cloud'::text, 'ai_ml'::text, 'software'::text, 'data'::text, 'network'::text, 'other'::text])))) |
+| provider_nodes_workspace_id_workspaces_id_fk        | FOREIGN KEY | FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE                                                                                           |
 
 ## Indexes
 
-| Name                              | Definition                                                                                                                   |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| provider_nodes_org_canonical_uniq | CREATE UNIQUE INDEX provider_nodes_org_canonical_uniq ON public.provider_nodes USING btree (organization_id, canonical_name) |
-| provider_nodes_org_idx            | CREATE INDEX provider_nodes_org_idx ON public.provider_nodes USING btree (organization_id)                                   |
-| provider_nodes_pkey               | CREATE UNIQUE INDEX provider_nodes_pkey ON public.provider_nodes USING btree (id)                                            |
-| provider_nodes_workspace_idx      | CREATE INDEX provider_nodes_workspace_idx ON public.provider_nodes USING btree (workspace_id)                                |
+| Name                                 | Definition                                                                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| provider_nodes_org_canonical_uniq    | CREATE UNIQUE INDEX provider_nodes_org_canonical_uniq ON public.provider_nodes USING btree (organization_id, canonical_name)     |
+| provider_nodes_org_idx               | CREATE INDEX provider_nodes_org_idx ON public.provider_nodes USING btree (organization_id)                                       |
+| provider_nodes_org_legal_entity_uniq | CREATE UNIQUE INDEX provider_nodes_org_legal_entity_uniq ON public.provider_nodes USING btree (organization_id, legal_entity_id) |
+| provider_nodes_pkey                  | CREATE UNIQUE INDEX provider_nodes_pkey ON public.provider_nodes USING btree (id)                                                |
+| provider_nodes_workspace_idx         | CREATE INDEX provider_nodes_workspace_idx ON public.provider_nodes USING btree (workspace_id)                                    |
 
 ## Relations
 
@@ -44,16 +48,20 @@ erDiagram
 "public.ict_services" }o--|| "public.provider_nodes" : "FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE CASCADE"
 "public.provider_dependencies" }o--|| "public.provider_nodes" : "FOREIGN KEY (child_node_id) REFERENCES provider_nodes(id) ON DELETE CASCADE"
 "public.provider_dependencies" }o--|| "public.provider_nodes" : "FOREIGN KEY (parent_node_id) REFERENCES provider_nodes(id) ON DELETE CASCADE"
+"public.reconciliation_cases" }o--o| "public.provider_nodes" : "FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE SET NULL"
 "public.surveillance_events" }o--o| "public.provider_nodes" : "FOREIGN KEY (provider_node_id) REFERENCES provider_nodes(id) ON DELETE SET NULL"
+"public.provider_nodes" }o--o| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
 "public.provider_nodes" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.provider_nodes" }o--o| "public.workspaces" : "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
 
 "public.provider_nodes" {
   text canonical_name
+  text country
   timestamp_with_time_zone created_at
   text display_name
   uuid id
   provider_node_kind kind
+  uuid legal_entity_id FK
   text lei
   uuid organization_id FK
   text provider_type
@@ -65,6 +73,9 @@ erDiagram
   arrangement_type arrangement_type
   uuid business_function_id FK
   text business_purpose
+  date contract_end_date
+  text contract_reference
+  date contract_start_date
   timestamp_with_time_zone created_at
   uuid created_by FK
   tier criticality
@@ -74,12 +85,16 @@ erDiagram
   exit_difficulty exit_difficulty
   numeric_14_2_ expected_cost
   text expected_cost_currency
+  text governing_law_country
   uuid ict_service_id FK
   uuid id
   uuid legal_entity_id FK
   arrangement_lifecycle lifecycle_status
+  uuid master_arrangement_id FK
+  numeric_6_0_ notice_period_days
   uuid organization_id FK
   uuid provider_id FK
+  numeric_6_0_ provider_notice_period_days
   uuid requested_by FK
   date requested_start_date
   timestamp_with_time_zone updated_at
@@ -127,6 +142,24 @@ erDiagram
   provider_source source
   timestamp_with_time_zone updated_at
 }
+"public.reconciliation_cases" {
+  uuid arrangement_id FK
+  text check_type
+  timestamp_with_time_zone created_at
+  timestamp_with_time_zone decided_at
+  uuid decided_by FK
+  text decision_reason
+  uuid id
+  uuid organization_id FK
+  text proposed_correction
+  uuid provider_id FK
+  text reason
+  text routed_role
+  text severity
+  jsonb sources
+  reconciliation_status status
+  timestamp_with_time_zone updated_at
+}
 "public.surveillance_events" {
   boolean alerted
   jsonb blast_radius
@@ -146,6 +179,17 @@ erDiagram
   text type
   timestamp_with_time_zone updated_at
   text url
+}
+"public.legal_entities" {
+  text country
+  timestamp_with_time_zone created_at
+  uuid id
+  boolean is_group_entity
+  text lei
+  text name
+  uuid organization_id FK
+  uuid parent_entity_id FK
+  timestamp_with_time_zone updated_at
 }
 "public.organizations" {
   text country

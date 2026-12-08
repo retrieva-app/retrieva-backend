@@ -6,21 +6,19 @@
 | --------------------------------------------------------------------------------- | ------- | ------- | ---------- |
 | [public.action_audit](public.action_audit.md)                                     | 9       |         | BASE TABLE |
 | [public.arrangement_proposals](public.arrangement_proposals.md)                   | 19      |         | BASE TABLE |
-| [public.arrangements](public.arrangements.md)                                     | 21      |         | BASE TABLE |
+| [public.arrangements](public.arrangements.md)                                     | 28      |         | BASE TABLE |
 | [public.assessment_run_approvals](public.assessment_run_approvals.md)             | 13      |         | BASE TABLE |
 | [public.assessment_runs](public.assessment_runs.md)                               | 11      |         | BASE TABLE |
 | [public.assessments](public.assessments.md)                                       | 15      |         | BASE TABLE |
 | [public.audit_log](public.audit_log.md)                                           | 9       |         | BASE TABLE |
 | [public.business_functions](public.business_functions.md)                         | 8       |         | BASE TABLE |
-| [public.cmdb_asset_refs](public.cmdb_asset_refs.md)                               | 10      |         | BASE TABLE |
+| [public.cmdb_asset_refs](public.cmdb_asset_refs.md)                               | 9       |         | BASE TABLE |
 | [public.contract_amendments](public.contract_amendments.md)                       | 17      |         | BASE TABLE |
-| [public.conversations](public.conversations.md)                                   | 9       |         | BASE TABLE |
+| [public.conversations](public.conversations.md)                                   | 12      |         | BASE TABLE |
 | [public.ddq_contradictions](public.ddq_contradictions.md)                         | 18      |         | BASE TABLE |
 | [public.discovery_proposals](public.discovery_proposals.md)                       | 11      |         | BASE TABLE |
 | [public.discovery_runs](public.discovery_runs.md)                                 | 16      |         | BASE TABLE |
 | [public.dora_score_history](public.dora_score_history.md)                         | 7       |         | BASE TABLE |
-| [public.evaluation_candidates](public.evaluation_candidates.md)                   | 12      |         | BASE TABLE |
-| [public.evaluations](public.evaluations.md)                                       | 11      |         | BASE TABLE |
 | [public.evidence](public.evidence.md)                                             | 17      |         | BASE TABLE |
 | [public.evidence_collection_request](public.evidence_collection_request.md)       | 15      |         | BASE TABLE |
 | [public.exit_artefacts](public.exit_artefacts.md)                                 | 16      |         | BASE TABLE |
@@ -28,11 +26,13 @@
 | [public.ict_services](public.ict_services.md)                                     | 8       |         | BASE TABLE |
 | [public.legal_entities](public.legal_entities.md)                                 | 9       |         | BASE TABLE |
 | [public.messages](public.messages.md)                                             | 11      |         | BASE TABLE |
-| [public.organization_members](public.organization_members.md)                     | 13      |         | BASE TABLE |
+| [public.organization_members](public.organization_members.md)                     | 14      |         | BASE TABLE |
 | [public.organizations](public.organizations.md)                                   | 12      |         | BASE TABLE |
+| [public.processed_webhook_events](public.processed_webhook_events.md)             | 3       |         | BASE TABLE |
 | [public.provider_dependencies](public.provider_dependencies.md)                   | 12      |         | BASE TABLE |
-| [public.provider_nodes](public.provider_nodes.md)                                 | 11      |         | BASE TABLE |
+| [public.provider_nodes](public.provider_nodes.md)                                 | 13      |         | BASE TABLE |
 | [public.questionnaire_templates](public.questionnaire_templates.md)               | 7       |         | BASE TABLE |
+| [public.reconciliation_cases](public.reconciliation_cases.md)                     | 16      |         | BASE TABLE |
 | [public.register_completeness_findings](public.register_completeness_findings.md) | 13      |         | BASE TABLE |
 | [public.register_completeness_runs](public.register_completeness_runs.md)         | 14      |         | BASE TABLE |
 | [public.reportability_determinations](public.reportability_determinations.md)     | 11      |         | BASE TABLE |
@@ -94,6 +94,7 @@
 | public.provider_node_kind             | external, workspace                                                                                                                                                                               |
 | public.provider_source                | extracted, manual                                                                                                                                                                                 |
 | public.questionnaire_status           | complete, draft, expired, failed, partial, sent                                                                                                                                                   |
+| public.reconciliation_status          | acknowledged, dismissed, open, resolved                                                                                                                                                           |
 | public.reportability_status           | legacy_assumed_reportable, not_reportable, pending_review, reportable                                                                                                                             |
 | public.risk_severity                  | critical, high, low, medium                                                                                                                                                                       |
 | public.risk_status                    | accepted, closed, mitigated, mitigating, open                                                                                                                                                     |
@@ -126,6 +127,7 @@ erDiagram
 "public.arrangements" }o--|| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE CASCADE"
 "public.arrangements" }o--|| "public.business_functions" : "FOREIGN KEY (business_function_id) REFERENCES business_functions(id) ON DELETE CASCADE"
 "public.arrangements" }o--o| "public.ict_services" : "FOREIGN KEY (ict_service_id) REFERENCES ict_services(id) ON DELETE SET NULL"
+"public.arrangements" }o--o| "public.arrangements" : "FOREIGN KEY (master_arrangement_id) REFERENCES arrangements(id) ON DELETE SET NULL"
 "public.assessment_run_approvals" }o--o| "public.users" : "FOREIGN KEY (assignee) REFERENCES users(id) ON DELETE SET NULL"
 "public.assessment_run_approvals" }o--o| "public.users" : "FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL"
 "public.assessment_run_approvals" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
@@ -139,12 +141,12 @@ erDiagram
 "public.audit_log" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.business_functions" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.business_functions" }o--|| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE CASCADE"
-"public.cmdb_asset_refs" }o--o| "public.evaluations" : "FOREIGN KEY (evaluation_id) REFERENCES evaluations(id) ON DELETE SET NULL"
 "public.contract_amendments" }o--o| "public.users" : "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
 "public.contract_amendments" }o--o| "public.users" : "FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL"
 "public.contract_amendments" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.contract_amendments" }o--|| "public.assessments" : "FOREIGN KEY (assessment_id) REFERENCES assessments(id) ON DELETE CASCADE"
 "public.conversations" }o--o| "public.users" : "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL"
+"public.conversations" }o--o| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.conversations" }o--o| "public.workspaces" : "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
 "public.ddq_contradictions" }o--o| "public.users" : "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
 "public.ddq_contradictions" }o--o| "public.users" : "FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL"
@@ -157,12 +159,6 @@ erDiagram
 "public.discovery_runs" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.dora_score_history" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.dora_score_history" }o--|| "public.workspaces" : "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
-"public.evaluation_candidates" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
-"public.evaluation_candidates" }o--o| "public.arrangements" : "FOREIGN KEY (arrangement_id) REFERENCES arrangements(id) ON DELETE SET NULL"
-"public.evaluation_candidates" }o--|| "public.evaluations" : "FOREIGN KEY (evaluation_id) REFERENCES evaluations(id) ON DELETE CASCADE"
-"public.evaluations" }o--o| "public.users" : "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
-"public.evaluations" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
-"public.evaluations" }o--o| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
 "public.evidence" }o--o| "public.users" : "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
 "public.evidence" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.evidence" }o--o| "public.provider_nodes" : "FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE CASCADE"
@@ -187,6 +183,7 @@ erDiagram
 "public.organization_members" }o--o| "public.users" : "FOREIGN KEY (invited_by) REFERENCES users(id) ON DELETE SET NULL"
 "public.organization_members" }o--o| "public.users" : "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL"
 "public.organization_members" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+"public.organization_members" }o--o| "public.legal_entities" : "FOREIGN KEY (invited_legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
 "public.organizations" }o--|| "public.users" : "FOREIGN KEY (owner_id) REFERENCES users(id)"
 "public.provider_dependencies" }o--o| "public.users" : "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
 "public.provider_dependencies" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
@@ -194,6 +191,11 @@ erDiagram
 "public.provider_dependencies" }o--|| "public.provider_nodes" : "FOREIGN KEY (parent_node_id) REFERENCES provider_nodes(id) ON DELETE CASCADE"
 "public.provider_nodes" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.provider_nodes" }o--o| "public.workspaces" : "FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE"
+"public.provider_nodes" }o--o| "public.legal_entities" : "FOREIGN KEY (legal_entity_id) REFERENCES legal_entities(id) ON DELETE SET NULL"
+"public.reconciliation_cases" }o--o| "public.users" : "FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL"
+"public.reconciliation_cases" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+"public.reconciliation_cases" }o--o| "public.provider_nodes" : "FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE SET NULL"
+"public.reconciliation_cases" }o--|| "public.arrangements" : "FOREIGN KEY (arrangement_id) REFERENCES arrangements(id) ON DELETE CASCADE"
 "public.register_completeness_findings" }o--|| "public.organizations" : "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
 "public.register_completeness_findings" }o--|| "public.register_completeness_runs" : "FOREIGN KEY (run_id) REFERENCES register_completeness_runs(id) ON DELETE CASCADE"
 "public.register_completeness_runs" }o--o| "public.users" : "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
@@ -259,6 +261,9 @@ erDiagram
   arrangement_type arrangement_type
   uuid business_function_id FK
   text business_purpose
+  date contract_end_date
+  text contract_reference
+  date contract_start_date
   timestamp_with_time_zone created_at
   uuid created_by FK
   tier criticality
@@ -268,12 +273,16 @@ erDiagram
   exit_difficulty exit_difficulty
   numeric_14_2_ expected_cost
   text expected_cost_currency
+  text governing_law_country
   uuid ict_service_id FK
   uuid id
   uuid legal_entity_id FK
   arrangement_lifecycle lifecycle_status
+  uuid master_arrangement_id FK
+  numeric_6_0_ notice_period_days
   uuid organization_id FK
   uuid provider_id FK
+  numeric_6_0_ provider_notice_period_days
   uuid requested_by FK
   date requested_start_date
   timestamp_with_time_zone updated_at
@@ -349,7 +358,6 @@ erDiagram
   text cmdb_id
   text cmdb_url
   timestamp_with_time_zone created_at
-  uuid evaluation_id FK
   uuid id
   text name
   uuid organization_id
@@ -381,6 +389,9 @@ erDiagram
   text idempotency_key
   timestamp_with_time_zone last_message_at
   integer message_count
+  uuid organization_id FK
+  text summary
+  integer summary_message_count
   text title
   timestamp_with_time_zone updated_at
   uuid user_id FK
@@ -445,33 +456,6 @@ erDiagram
   dora_rating rating
   integer score
   uuid workspace_id FK
-}
-"public.evaluation_candidates" {
-  uuid arrangement_id FK
-  jsonb auto_scores
-  timestamp_with_time_zone created_at
-  uuid evaluation_id FK
-  uuid id
-  jsonb manual_scores
-  text notes
-  uuid organization_id FK
-  jsonb proposal
-  evaluation_candidate_status status
-  timestamp_with_time_zone updated_at
-  text vendor_name
-}
-"public.evaluations" {
-  timestamp_with_time_zone created_at
-  uuid created_by FK
-  jsonb criteria
-  uuid id
-  uuid legal_entity_id FK
-  text need
-  uuid organization_id FK
-  evaluation_status status
-  text title
-  timestamp_with_time_zone updated_at
-  uuid winner_candidate_id
 }
 "public.evidence" {
   uuid arrangement_id FK
@@ -588,6 +572,7 @@ erDiagram
   text invite_token_hash
   uuid invited_by FK
   text invited_domain_role
+  uuid invited_legal_entity_id FK
   timestamp_with_time_zone joined_at
   uuid organization_id FK
   org_member_role role
@@ -609,6 +594,11 @@ erDiagram
   timestamp_with_time_zone trial_ends_at
   timestamp_with_time_zone updated_at
 }
+"public.processed_webhook_events" {
+  text event_type
+  text id
+  timestamp_without_time_zone processed_at
+}
 "public.provider_dependencies" {
   uuid child_node_id FK
   real confidence
@@ -625,10 +615,12 @@ erDiagram
 }
 "public.provider_nodes" {
   text canonical_name
+  text country
   timestamp_with_time_zone created_at
   text display_name
   uuid id
   provider_node_kind kind
+  uuid legal_entity_id FK
   text lei
   uuid organization_id FK
   text provider_type
@@ -644,6 +636,24 @@ erDiagram
   jsonb questions
   timestamp_with_time_zone updated_at
   text version
+}
+"public.reconciliation_cases" {
+  uuid arrangement_id FK
+  text check_type
+  timestamp_with_time_zone created_at
+  timestamp_with_time_zone decided_at
+  uuid decided_by FK
+  text decision_reason
+  uuid id
+  uuid organization_id FK
+  text proposed_correction
+  uuid provider_id FK
+  text reason
+  text routed_role
+  text severity
+  jsonb sources
+  reconciliation_status status
+  timestamp_with_time_zone updated_at
 }
 "public.register_completeness_findings" {
   timestamp_with_time_zone created_at

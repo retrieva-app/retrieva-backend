@@ -15,12 +15,12 @@
 
 ## Constraints
 
-| Name                                             | Type        | Definition                                                                                                                                      |
-| ------------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| ict_services_organization_id_organizations_id_fk | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE                                                                    |
-| ict_services_pkey                                | PRIMARY KEY | PRIMARY KEY (id)                                                                                                                                |
-| ict_services_provider_id_provider_nodes_id_fk    | FOREIGN KEY | FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE CASCADE                                                                       |
-| ict_services_service_type_check                  | CHECK       | CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['cloud'::text, 'software'::text, 'data'::text, 'network'::text, 'other'::text])))) |
+| Name                                             | Type        | Definition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ict_services_organization_id_organizations_id_fk | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ict_services_pkey                                | PRIMARY KEY | PRIMARY KEY (id)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ict_services_provider_id_provider_nodes_id_fk    | FOREIGN KEY | FOREIGN KEY (provider_id) REFERENCES provider_nodes(id) ON DELETE CASCADE                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ict_services_service_type_check                  | CHECK       | CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['ICT project management'::text, 'ICT Development'::text, 'ICT help desk and first level support'::text, 'ICT security management services'::text, 'Provision of data'::text, 'Data analysis'::text, 'ICT, facilities and hosting services (excluding Cloud services)'::text, 'Computation'::text, 'Non-Cloud Data storage'::text, 'Telecom carrier'::text, 'Network infrastructure'::text, 'Hardware and physical devices'::text, 'Software licencing (excluding SaaS)'::text, 'ICT operation management (including maintenance)'::text, 'ICT Consulting'::text, 'ICT Risk management'::text, 'Cloud services: IaaS'::text, 'Cloud services: PaaS'::text, 'Cloud services: SaaS'::text])))) |
 
 ## Indexes
 
@@ -54,6 +54,9 @@ erDiagram
   arrangement_type arrangement_type
   uuid business_function_id FK
   text business_purpose
+  date contract_end_date
+  text contract_reference
+  date contract_start_date
   timestamp_with_time_zone created_at
   uuid created_by FK
   tier criticality
@@ -63,12 +66,16 @@ erDiagram
   exit_difficulty exit_difficulty
   numeric_14_2_ expected_cost
   text expected_cost_currency
+  text governing_law_country
   uuid ict_service_id FK
   uuid id
   uuid legal_entity_id FK
   arrangement_lifecycle lifecycle_status
+  uuid master_arrangement_id FK
+  numeric_6_0_ notice_period_days
   uuid organization_id FK
   uuid provider_id FK
+  numeric_6_0_ provider_notice_period_days
   uuid requested_by FK
   date requested_start_date
   timestamp_with_time_zone updated_at
@@ -108,10 +115,12 @@ erDiagram
 }
 "public.provider_nodes" {
   text canonical_name
+  text country
   timestamp_with_time_zone created_at
   text display_name
   uuid id
   provider_node_kind kind
+  uuid legal_entity_id FK
   text lei
   uuid organization_id FK
   text provider_type

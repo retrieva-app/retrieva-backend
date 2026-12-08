@@ -33,12 +33,12 @@
 
 ## Constraints
 
-| Name                                           | Type        | Definition                                                                                                                                      |
-| ---------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| workspaces_organization_id_organizations_id_fk | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE SET NULL                                                                   |
-| workspaces_pkey                                | PRIMARY KEY | PRIMARY KEY (id)                                                                                                                                |
-| workspaces_service_type_check                  | CHECK       | CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['cloud'::text, 'software'::text, 'data'::text, 'network'::text, 'other'::text])))) |
-| workspaces_user_id_users_id_fk                 | FOREIGN KEY | FOREIGN KEY (user_id) REFERENCES users(id)                                                                                                      |
+| Name                                           | Type        | Definition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| workspaces_organization_id_organizations_id_fk | FOREIGN KEY | FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE SET NULL                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| workspaces_pkey                                | PRIMARY KEY | PRIMARY KEY (id)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| workspaces_service_type_check                  | CHECK       | CHECK (((service_type IS NULL) OR (service_type = ANY (ARRAY['ICT project management'::text, 'ICT Development'::text, 'ICT help desk and first level support'::text, 'ICT security management services'::text, 'Provision of data'::text, 'Data analysis'::text, 'ICT, facilities and hosting services (excluding Cloud services)'::text, 'Computation'::text, 'Non-Cloud Data storage'::text, 'Telecom carrier'::text, 'Network infrastructure'::text, 'Hardware and physical devices'::text, 'Software licencing (excluding SaaS)'::text, 'ICT operation management (including maintenance)'::text, 'ICT Consulting'::text, 'ICT Risk management'::text, 'Cloud services: IaaS'::text, 'Cloud services: PaaS'::text, 'Cloud services: SaaS'::text])))) |
+| workspaces_user_id_users_id_fk                 | FOREIGN KEY | FOREIGN KEY (user_id) REFERENCES users(id)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## Indexes
 
@@ -114,6 +114,9 @@ erDiagram
   text idempotency_key
   timestamp_with_time_zone last_message_at
   integer message_count
+  uuid organization_id FK
+  text summary
+  integer summary_message_count
   text title
   timestamp_with_time_zone updated_at
   uuid user_id FK
@@ -130,10 +133,12 @@ erDiagram
 }
 "public.provider_nodes" {
   text canonical_name
+  text country
   timestamp_with_time_zone created_at
   text display_name
   uuid id
   provider_node_kind kind
+  uuid legal_entity_id FK
   text lei
   uuid organization_id FK
   text provider_type

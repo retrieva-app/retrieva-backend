@@ -63,10 +63,12 @@ erDiagram
 }
 "public.provider_nodes" {
   text canonical_name
+  text country
   timestamp_with_time_zone created_at
   text display_name
   uuid id
   provider_node_kind kind
+  uuid legal_entity_id FK
   text lei
   uuid organization_id FK
   text provider_type

@@ -56,6 +56,9 @@ erDiagram
   text idempotency_key
   timestamp_with_time_zone last_message_at
   integer message_count
+  uuid organization_id FK
+  text summary
+  integer summary_message_count
   text title
   timestamp_with_time_zone updated_at
   uuid user_id FK
