@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('bullmq', () => ({ Worker: class { on() {} async close() {} } }));
+vi.mock('bullmq', () => ({ Worker: class { on() {} async close() {} }, Queue: class { async add() {} async close() {} on() {} async upsertJobScheduler() {} } }));
 vi.mock('../../config/redis.js', () => ({ redisConnection: {} }));
 vi.mock('../../config/db.js', () => ({ connectPg: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../config/logger.js', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));

@@ -81,19 +81,19 @@ describe('Workspace Auth Middleware', () => {
       expect(mockNext).not.toHaveBeenCalled();
     });
 
-    it('should return 403 when user has no workspace memberships', async () => {
+    it('allows org-wide access (no 403) when the user has no workspaces and names none', async () => {
       mockReq.user = { userId: 'user-123' };
 
       workspaceMemberRepository.findActiveQueryableWithWorkspace.mockResolvedValue([]);
 
       await requireWorkspaceAccess(mockReq, mockRes, mockNext);
 
-      expect(mockRes.status).toHaveBeenCalledWith(403);
-      expect(mockRes.json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: expect.stringContaining('do not have access'),
-        })
-      );
+      // Org-wide DORA Copilot: no vendor workspaces AND no specific workspace named → allowed with an
+      // empty authorized-workspace set (retrieval is entity-scoped server-side), not a 403. A named but
+      // inaccessible workspace is still 403 — covered by the sibling test below.
+      expect(mockNext).toHaveBeenCalled();
+      expect(mockReq.authorizedWorkspaces).toEqual([]);
+      expect(mockRes.status).not.toHaveBeenCalledWith(403);
     });
 
     it('should return 403 when all workspaces are in error state', async () => {
@@ -304,7 +304,10 @@ describe('Workspace Auth Middleware', () => {
 
       await requireWorkspaceOwner(mockReq, mockRes, mockNext);
 
-      expect(workspaceMemberRepository.findOwnerMembership).toHaveBeenCalledWith('ws-1', 'user-123');
+      expect(workspaceMemberRepository.findOwnerMembership).toHaveBeenCalledWith(
+        'ws-1',
+        'user-123'
+      );
       expect(mockNext).toHaveBeenCalled();
     });
   });
