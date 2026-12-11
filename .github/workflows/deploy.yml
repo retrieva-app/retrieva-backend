@@ -1,0 +1,101 @@
+# =============================================================================
+# Deploy — retrieva-backend → Contabo box (shared-infra tenant)
+# CD step that runs AFTER "Build" succeeds on main: it reaches the zero-inbound-port
+# box through the existing Cloudflare Access SSH route (ssh.int.kanmegne.com) using a
+# service token, pins the new image tag, and rolls the backend + worker containers.
+#
+# The box pulls the freshly-pushed ghcr image (ghcr.io/retrieva-app/retrieva-backend:<sha>)
+# and restarts via `make retrieva-prod-up` (docker-compose.prod.yml in retrieva-app).
+# The frontend is NOT here — it deploys to Vercel from the `retrieva` repo.
+#
+# ─── Required repo secrets ───────────────────────────────────────────────────
+#   CF_ACCESS_CLIENT_ID      Cloudflare Access service-token Client-Id  (ssh.int app)
+#   CF_ACCESS_CLIENT_SECRET  Cloudflare Access service-token Client-Secret
+#   BOX_SSH_PRIVATE_KEY      Private key of the box `deploy` user (OpenSSH, no passphrase)
+# ─── Required repo variables (vars.*) with sane defaults below ───────────────
+#   BOX_SSH_HOST   (default ssh.int.kanmegne.com)
+#   BOX_SSH_USER   (default deploy)
+#   BOX_SHARED_INFRA_DIR  (default ~/shared-infra)
+# The Cloudflare Access app gating ssh.int.* must include the service token in an
+# `allow` policy (terraform/cloudflare-tunnel.tf — admin_ssh_allow).
+# =============================================================================
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["Build"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: retrieva-prod-deploy        # serialise this repo's deploys (box-side flock guards cross-repo)
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to box
+    # Only when the Build run actually succeeded (workflow_dispatch has no workflow_run → also allowed).
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      BOX_SSH_HOST: ${{ vars.BOX_SSH_HOST || 'ssh.int.kanmegne.com' }}
+      BOX_SSH_USER: ${{ vars.BOX_SSH_USER || 'deploy' }}
+      BOX_SHARED_INFRA_DIR: ${{ vars.BOX_SHARED_INFRA_DIR || '~/shared-infra' }}
+      # cloudflared picks up the Access service token from these for `access ssh`.
+      TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+      TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+    steps:
+      - name: Resolve image tag (short SHA of the built commit)
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            SHA="${{ github.sha }}"
+          else
+            SHA="${{ github.event.workflow_run.head_sha }}"
+          fi
+          echo "sha=$(echo "$SHA" | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - name: Install cloudflared
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared
+          sudo chmod +x /usr/local/bin/cloudflared
+          cloudflared --version
+
+      - name: Set up SSH key
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.BOX_SSH_PRIVATE_KEY }}" > ~/.ssh/box_deploy
+          chmod 600 ~/.ssh/box_deploy
+
+      - name: Deploy (pin tag + pull + roll backend & worker)
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.sha }}"
+          # Remote script: upsert RETRIEVA_BACKEND_TAG (preserve crew tag), then roll the tier.
+          # flock serialises against a concurrent crew deploy on the box.
+          REMOTE=$(cat <<REMOTE_EOF
+          set -euo pipefail
+          SHARED="${BOX_SHARED_INFRA_DIR}"
+          SHARED="\${SHARED/#\~/\$HOME}"
+          RAPP="\$(cd "\$SHARED/../retrieva-app" && pwd)"
+          TAGS="\$RAPP/.env.retrieva.tags"
+          touch "\$TAGS"
+          if grep -q '^RETRIEVA_BACKEND_TAG=' "\$TAGS"; then
+            sed -i "s|^RETRIEVA_BACKEND_TAG=.*|RETRIEVA_BACKEND_TAG=${TAG}|" "\$TAGS"
+          else
+            echo "RETRIEVA_BACKEND_TAG=${TAG}" >> "\$TAGS"
+          fi
+          grep -q '^RETRIEVA_CREW_TAG=' "\$TAGS" || echo 'RETRIEVA_CREW_TAG=latest' >> "\$TAGS"
+          flock /tmp/retrieva-prod-deploy.lock make -C "\$SHARED" retrieva-prod-up
+          REMOTE_EOF
+          )
+          ssh -o StrictHostKeyChecking=accept-new \
+              -o ConnectTimeout=30 \
+              -o ProxyCommand="cloudflared access ssh --hostname %h" \
+              -i ~/.ssh/box_deploy \
+              "${BOX_SSH_USER}@${BOX_SSH_HOST}" "bash -s" <<< "$REMOTE"
+
+      - name: Summary
+        if: always()
+        run: echo "Deployed retrieva-backend:${{ steps.tag.outputs.sha }} → box (backend + worker)" >> "$GITHUB_STEP_SUMMARY"
