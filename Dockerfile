@@ -8,7 +8,7 @@
 # -----------------------------------------------------------------------------
 # Stage 1: Dependencies
 # -----------------------------------------------------------------------------
-FROM node:22-slim AS deps
+FROM node:25-slim AS deps
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN npm ci --legacy-peer-deps
 # -----------------------------------------------------------------------------
 # Stage 2: Production Dependencies Only
 # -----------------------------------------------------------------------------
-FROM node:22-slim AS prod-deps
+FROM node:25-slim AS prod-deps
 
 WORKDIR /app
 
@@ -36,7 +36,7 @@ RUN npm ci --legacy-peer-deps --only=production
 # -----------------------------------------------------------------------------
 # Stage 3: Production Runner
 # -----------------------------------------------------------------------------
-FROM node:22-slim AS runner
+FROM node:25-slim AS runner
 
 WORKDIR /app
 
