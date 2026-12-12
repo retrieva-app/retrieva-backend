@@ -17,10 +17,20 @@ const docsMs = new Trend('api_docs_ms', true);
 //   http_req_duration (p95/p99 latency) · http_reqs (throughput/RPS) · http_req_failed (error rate).
 // SERVER-SIDE saturation (CPU/mem/disk/Postgres) is NOT visible to k6 → watch Grafana during a run
 // (see README). These thresholds are the client-side SLOs; scenarios may relax them (stress/spike).
+// Calibrated for the REMOTE path (client → Cloudflare edge → tunnel → box), which adds ~200-300ms of
+// network that isn't app latency. For a LOCAL run (direct localhost) these are very loose — tighten via
+// -e HEALTH_P95=50 etc. if you want strict local SLOs. The point is to catch *regressions/degradation*,
+// so keep headroom over the measured baseline (health ~345ms p95 through the edge from CI).
 export const sloThresholds = {
   http_req_failed: ['rate<0.01'], // <1% errors
-  'http_req_duration{ep:health}': ['p(95)<300', 'p(99)<800'],
-  'http_req_duration{ep:api-docs}': ['p(95)<800', 'p(99)<1500'],
+  'http_req_duration{ep:health}': [
+    `p(95)<${__ENV.HEALTH_P95 || 500}`,
+    `p(99)<${__ENV.HEALTH_P99 || 1000}`,
+  ],
+  'http_req_duration{ep:api-docs}': [
+    `p(95)<${__ENV.DOCS_P95 || 1000}`,
+    `p(99)<${__ENV.DOCS_P99 || 1800}`,
+  ],
   checks: ['rate>0.99'], // >99% checks pass
 };
 
