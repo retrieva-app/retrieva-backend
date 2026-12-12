@@ -1,0 +1,39 @@
+# Load / performance test (k6) — MANUAL only. Never auto-runs (slow + would hit a live target).
+# Pick a scenario; provide the target base_url. Safe endpoints only (/health + /api-docs.json).
+# Watch server-side CPU/mem/Postgres in Grafana during the run (k6 shows client-side metrics only).
+name: Load test
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Target base URL (e.g. https://retrieva-api.kanmegne.com)"
+        required: true
+      scenario:
+        description: "Which test"
+        type: choice
+        default: smoke
+        options: [smoke, load, stress, spike, soak]
+      vus:
+        description: "peak VUs (load/soak) / MAX (stress) / SPIKE (spike)"
+        default: "20"
+      duration:
+        description: "hold duration (load=HOLD, soak=SOAK)"
+        default: "2m"
+
+jobs:
+  k6:
+    name: k6 ${{ inputs.scenario }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: grafana/setup-k6-action@v1
+      - name: Run k6 (${{ inputs.scenario }})
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          VUS: ${{ inputs.vus }}
+          MAX: ${{ inputs.vus }}
+          SPIKE: ${{ inputs.vus }}
+          HOLD: ${{ inputs.duration }}
+          SOAK: ${{ inputs.duration }}
+        run: k6 run "tests/load/${{ inputs.scenario }}.js"
