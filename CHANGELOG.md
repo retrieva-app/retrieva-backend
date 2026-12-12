@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/retrieva-app/retrieva-backend/compare/retrieva-backend-v1.4.0...retrieva-backend-v1.5.0) (2026-12-12)
+
+
+### Features
+
+* env-gate the global rate limiter (config, not a dev/main code fork) ([53426f7](https://github.com/retrieva-app/retrieva-backend/commit/53426f7d5ffafe86a3a4d77fd4584d96243b6157))
+
 ## [1.4.0](https://github.com/retrieva-app/retrieva-backend/compare/retrieva-backend-v1.3.0...retrieva-backend-v1.4.0) (2026-12-08)
 
 
