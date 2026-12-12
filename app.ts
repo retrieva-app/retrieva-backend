@@ -190,7 +190,10 @@ const limiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   message: 'Too many requests from this IP, please try again in an hour!',
   skip: (req) => {
-    // Skip rate limiting for sync-status endpoint (monitoring)
+    // Env-gated: RATE_LIMIT_DISABLED=true turns the global limiter off entirely (local dev / tests).
+    // PROD leaves it unset → the limiter is active. Same code every environment; behaviour is config,
+    // not a code fork between dev and main. The monitoring sync-status endpoint is always skipped.
+    if (process.env.RATE_LIMIT_DISABLED === 'true') return true;
     return req.path.includes('/sync-status');
   },
 });
