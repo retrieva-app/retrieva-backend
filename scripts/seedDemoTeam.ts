@@ -33,7 +33,7 @@ const TEAM = [
   { name: 'Sam Security', email: 'sam.sec@dora-demo.test', orgRole: 'analyst', domain: 'security_officer' },
   { name: 'Dana DPO', email: 'dana.dpo@dora-demo.test', orgRole: 'analyst', domain: 'dpo' },
   { name: 'Ozan Auditor', email: 'ozan.audit@dora-demo.test', orgRole: 'viewer', domain: 'auditor' },
-];
+] as const; // literal types so orgRole/domain match the enum columns under strict tsc
 
 async function ensureUser(db: any, name: string, email: string): Promise<string> {
   const lower = email.toLowerCase();

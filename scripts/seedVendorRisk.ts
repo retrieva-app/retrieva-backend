@@ -50,7 +50,7 @@ async function run() {
         name: v.name,
         userId: alice.id,
         organizationId: orgId,
-        vendorTier: v.tier,
+        vendorTier: v.tier as 'critical' | 'important' | 'standard',
         serviceType: v.service,
         vendorFunctions: v.fns,
         vendorStatus: 'active',
