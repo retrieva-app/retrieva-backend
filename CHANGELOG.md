@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/retrieva-app/retrieva-backend/compare/retrieva-backend-v1.4.0...retrieva-backend-v1.5.0) (2026-12-13)
+
+
+### Features
+
+* **demo:** seed scripts for the demo org (team, arrangements, risk, vendor-risk) ([c4eb749](https://github.com/retrieva-app/retrieva-backend/commit/c4eb7498ced52bdb905a199b294dd2ebe9dc3ce4))
+* env-gate the global rate limiter (config, not a dev/main code fork) ([53426f7](https://github.com/retrieva-app/retrieva-backend/commit/53426f7d5ffafe86a3a4d77fd4584d96243b6157))
+
+
+### Bug Fixes
+
+* **scripts:** type demo seed literals so strict tsc passes ([f6cc1cf](https://github.com/retrieva-app/retrieva-backend/commit/f6cc1cf450e3edb258daac7eedf2e3fe0ff345e6))
+
 ## [1.4.0](https://github.com/retrieva-app/retrieva-backend/compare/retrieva-backend-v1.3.0...retrieva-backend-v1.4.0) (2026-12-08)
 
 
