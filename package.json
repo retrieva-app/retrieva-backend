@@ -78,7 +78,7 @@
     "@opentelemetry/sdk-node": "^0.301.2",
     "axios": "^1.13.2",
     "bcryptjs": "^3.0.3",
-    "bullmq": "^5.66.4",
+    "bullmq": "^6.9.0",
     "compression": "^1.8.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
