@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/retrieva-app/retrieva-backend/compare/retrieva-backend-v1.5.0...retrieva-backend-v1.5.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deploy:** harden ssh with identitiesonly, batchmode and single-level host default ([#27](https://github.com/retrieva-app/retrieva-backend/issues/27)) ([26ae7dd](https://github.com/retrieva-app/retrieva-backend/commit/26ae7ddfcb87aeb211b43157a0c5f00aa4981f7e))
+
 ## [1.5.0](https://github.com/retrieva-app/retrieva-backend/compare/retrieva-backend-v1.4.0...retrieva-backend-v1.5.0) (2026-12-13)
 
 
